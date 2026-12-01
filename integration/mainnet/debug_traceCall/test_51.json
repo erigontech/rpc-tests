@@ -13,8 +13,7 @@
         {
           "tracer": "callTracer",
           "blockOverrides": {
-            "coinbase": "0x0000000000000000000000000000000000000000",
-            "difficulty": "0x0"
+            "feeRecipient": "0x0000000000000000000000000000000000000000"
           },
           "stateOverrides": {
             "0xf100000000000000000000000000000000000000": {
