@@ -43,7 +43,10 @@
     "response": {
       "error": {
         "code": -38013,
-        "message": "first run for txIndex 1 error: intrinsic gas too low: have 50000, want 443032"
+        "message": "first run for txIndex 1 error: intrinsic gas too low: have 50000, want 443032",
+        "data": {
+          "index": 1
+        }
       },
       "id": 1,
       "jsonrpc": "2.0"
