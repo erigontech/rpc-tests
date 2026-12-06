@@ -32,6 +32,9 @@ const (
 	errNoTimestamp  = "no block timestamp"
 	errGranularity  = "more than one notification per block"
 	errReceiptCount = "wrong receipt count"
+	// The node did not answer the HTTP request that gives what a subscription must receive.
+	errLogsUnchecked     = "not checked: eth_getLogs failed"
+	errReceiptsUnchecked = "not checked: eth_getBlockTransactionCountByNumber failed"
 
 	// notificationDrain is how long the notifications of a block first seen before the end of a test are
 	// still awaited, so that a slow subscription is not counted as missing.
@@ -531,13 +534,20 @@ func measure(ctx context.Context, conns []connection, lines []subscriptionLine, 
 			}
 		}
 	}
+	// A node that fails to answer these checks keeps its measures: what could not be checked is an error.
 	expected, err := expectedLogs(ctx, httpURL, lines, lo, hi)
+	if ctx.Err() != nil {
+		return nil, attackResults{}, ctx.Err()
+	}
 	if err != nil {
-		return nil, attackResults{}, err
+		log.Printf("Warning: logs not checked from the failed request on: %v", err)
 	}
 	txCounts, err := expectedTxCounts(ctx, httpURL, lines, lo, hi)
+	if ctx.Err() != nil {
+		return nil, attackResults{}, ctx.Err()
+	}
 	if err != nil {
-		return nil, attackResults{}, err
+		log.Printf("Warning: receipts not checked from the failed request on: %v", err)
 	}
 
 	out, err := os.Create(outputFile)
@@ -645,16 +655,24 @@ func measure(ctx context.Context, conns []connection, lines []subscriptionLine, 
 				add(sub, &vegeta.Result{Error: errClosed})
 			}
 			for number := lo; number <= hi; number++ {
+				count, counted := txCounts[number]
 				switch {
 				case line.typ == subNewHeads && !numbers[sub][number]:
 					add(sub, &vegeta.Result{Error: errMissing})
-				case line.typ != subReceipts || txCounts[number] == 0:
+				case line.typ != subReceipts:
+				case !counted:
+					add(sub, &vegeta.Result{Error: errReceiptsUnchecked})
+				case count == 0:
 				case !numbers[sub][number]:
 					add(sub, &vegeta.Result{Error: errMissing})
-				case receipts[sub][number] != txCounts[number]:
+				case receipts[sub][number] != count:
 					add(sub, &vegeta.Result{Error: errReceiptCount})
 				}
-				for _, key := range expected[j][number] {
+				keys, checked := expected[j][number]
+				if line.typ == subLogs && !checked {
+					add(sub, &vegeta.Result{Error: errLogsUnchecked})
+				}
+				for _, key := range keys {
 					if !seen[sub][key] {
 						add(sub, &vegeta.Result{Error: errMissing})
 					}
@@ -671,7 +689,9 @@ func eventKey(n notification, lines []subscriptionLine) string {
 }
 
 // expectedLogs reads over HTTP, for each logs line and each block from lo to hi, the logs eth_getLogs
-// returns for the filter of the line, as the events a subscription of the line must receive.
+// returns for the filter of the line, as the events a subscription of the line must receive. It stops at
+// the first failed request, as each one can take the timeout of the node, and returns the blocks read
+// before it with the error: a block of a logs line that is not in the map was not checked.
 func expectedLogs(ctx context.Context, url string, lines []subscriptionLine, lo, hi uint64) (map[int]map[uint64][]string, error) {
 	expected := map[int]map[uint64][]string{}
 	for j, line := range lines {
@@ -687,18 +707,21 @@ func expectedLogs(ctx context.Context, url string, lines []subscriptionLine, lo,
 				LogIndex  string `json:"logIndex"`
 			}
 			if err := httpCall(ctx, url, "eth_getLogs", []any{filter}, &logs); err != nil {
-				return nil, err
+				return expected, fmt.Errorf("block 0x%x: %w", number, err)
 			}
+			keys := []string{}
 			for _, lg := range logs {
-				expected[j][number] = append(expected[j][number], lg.BlockHash+"/"+lg.LogIndex)
+				keys = append(keys, lg.BlockHash+"/"+lg.LogIndex)
 			}
+			expected[j][number] = keys
 		}
 	}
 	return expected, nil
 }
 
 // expectedTxCounts reads over HTTP the number of transactions of each block from lo to hi, the receipts a
-// transactionReceipts subscription must receive, when lines have one.
+// transactionReceipts subscription must receive, when lines have one. Like expectedLogs it stops at the
+// first failed request: a block that is not in the map was not checked.
 func expectedTxCounts(ctx context.Context, url string, lines []subscriptionLine, lo, hi uint64) (map[uint64]int, error) {
 	counts := map[uint64]int{}
 	if !slices.ContainsFunc(lines, func(l subscriptionLine) bool { return l.typ == subReceipts }) {
@@ -707,11 +730,11 @@ func expectedTxCounts(ctx context.Context, url string, lines []subscriptionLine,
 	for number := lo; number <= hi && lo <= hi; number++ {
 		var count string
 		if err := httpCall(ctx, url, "eth_getBlockTransactionCountByNumber", []any{fmt.Sprintf("0x%x", number)}, &count); err != nil {
-			return nil, err
+			return counts, fmt.Errorf("block 0x%x: %w", number, err)
 		}
 		n, err := parseHex(count)
 		if err != nil {
-			return nil, fmt.Errorf("eth_getBlockTransactionCountByNumber 0x%x: %w", number, err)
+			return counts, fmt.Errorf("eth_getBlockTransactionCountByNumber 0x%x: %w", number, err)
 		}
 		counts[number] = int(n)
 	}
