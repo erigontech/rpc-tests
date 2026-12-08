@@ -52,6 +52,9 @@ type wsNode struct {
 	noReceiptLogs bool
 	// receiptObjects sends each receipt as its own notification, an object instead of a list.
 	receiptObjects bool
+	// failHTTP answers the HTTP request of method on block number with a JSON-RPC error, as a node whose
+	// request timed out.
+	failHTTP func(method string, number uint64) bool
 
 	// linesOf, when set, is the subscriptions of a connection whose first one is of typ, for connections
 	// that hold different numbers of them; lines is then unused and total is the sum over the connections.
@@ -60,6 +63,7 @@ type wsNode struct {
 
 	mu       sync.Mutex
 	accepted int
+	httpReqs map[string]int // by method, the HTTP requests received
 	ready    chan struct{}
 	subs     int
 	types    map[int][]string // by connection, the types subscribed on it
@@ -184,6 +188,28 @@ func (n *wsNode) serveHTTP(t *testing.T, w http.ResponseWriter, r *http.Request)
 	if err := json.NewDecoder(r.Body).Decode(&req); err != nil || len(req.Params) == 0 {
 		t.Errorf("bad HTTP request: %v", err)
 		return
+	}
+	n.mu.Lock()
+	if n.httpReqs == nil {
+		n.httpReqs = map[string]int{}
+	}
+	n.httpReqs[req.Method]++
+	n.mu.Unlock()
+	if n.failHTTP != nil {
+		var number string
+		if req.Method == "eth_getLogs" {
+			var filter struct {
+				FromBlock string `json:"fromBlock"`
+			}
+			json.Unmarshal(req.Params[0], &filter) //nolint:errcheck
+			number = filter.FromBlock
+		} else {
+			json.Unmarshal(req.Params[0], &number) //nolint:errcheck
+		}
+		if block, err := parseHex(number); err == nil && n.failHTTP(req.Method, block) {
+			fmt.Fprint(w, `{"jsonrpc":"2.0","id":1,"error":{"code":-32002,"message":"request timed out"}}`)
+			return
+		}
 	}
 	if req.Method == "eth_getBlockTransactionCountByNumber" {
 		var number string
@@ -522,6 +548,43 @@ func TestRunSubscriptionsCountsTheLogsTheNodeHasButDidNotSend(t *testing.T) {
 	}
 	if results.apis["logs vs newHeads"] != nil {
 		t.Error("logs vs newHeads row without a newHeads subscription")
+	}
+}
+
+func TestRunSubscriptionsKeepsTheMeasuresWhenTheNodeFailsTheLogsCheck(t *testing.T) {
+	hs := headsWithLogs(3, 2)
+	node := &wsNode{conns: 2, heads: hs, failHTTP: func(method string, number uint64) bool {
+		return method == "eth_getLogs" && number == hs[1].number
+	}}
+	addr := startWSNode(t, node)
+
+	_, results, err := runSubscriptions(context.Background(), "ws://"+addr, "http://"+addr, [][]byte{[]byte(logsRequest)}, 2, time.Second, filepath.Join(t.TempDir(), "run.bin"))
+	if err != nil {
+		t.Fatalf("runSubscriptions: %v: want the measures, not an error", err)
+	}
+	row := results.apis["logs latency"]
+	if row == nil || row.requests != 16 || fmt.Sprint(row.errors) != fmt.Sprint(map[string]int{errLogsUnchecked: 4}) {
+		t.Errorf("logs latency row %+v: want the 12 logs received and the 2 blocks from the failed one not checked on each connection", row)
+	}
+	if got := node.httpReqs["eth_getLogs"]; got != 2 {
+		t.Errorf("eth_getLogs requests %d: want none after the failed one", got)
+	}
+}
+
+func TestRunSubscriptionsKeepsTheMeasuresWhenTheNodeFailsTheReceiptsCheck(t *testing.T) {
+	hs := headsWithTxs(3, 2)
+	node := &wsNode{conns: 1, heads: hs, failHTTP: func(method string, number uint64) bool {
+		return method == "eth_getBlockTransactionCountByNumber" && number == hs[2].number
+	}}
+	addr := startWSNode(t, node)
+
+	_, results, err := runSubscriptions(context.Background(), "ws://"+addr, "http://"+addr, [][]byte{[]byte(receiptsRequest)}, 1, time.Second, filepath.Join(t.TempDir(), "run.bin"))
+	if err != nil {
+		t.Fatalf("runSubscriptions: %v: want the measures, not an error", err)
+	}
+	row := results.apis["transactionReceipts latency"]
+	if row == nil || row.requests != 4 || fmt.Sprint(row.errors) != fmt.Sprint(map[string]int{errReceiptsUnchecked: 1}) {
+		t.Errorf("row %+v: want the 3 blocks received and the last one not checked", row)
 	}
 }
 
