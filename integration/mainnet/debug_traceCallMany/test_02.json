@@ -47,7 +47,7 @@
                 "error": "invalid opcode: SELFBALANCE",
                 "gas": 141928,
                 "gasCost": 0,
-                "op": "SELFBALANCE",
+                "op": "opcode 0x47 not defined",
                 "pc": 0,
                 "stack": []
               }
