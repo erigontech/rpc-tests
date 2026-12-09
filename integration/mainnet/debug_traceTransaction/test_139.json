@@ -68598,8 +68598,7 @@
             "gas": 46049,
             "gasCost": 2900,
             "op": "SSTORE",
-            "pc": 1785,
-            "refund": 4800
+            "pc": 1785
           },
           {
             "depth": 4,
@@ -82271,7 +82270,7 @@
             "gasCost": 100,
             "op": "SSTORE",
             "pc": 3404,
-            "refund": 2800
+            "refund": 4800
           },
           {
             "depth": 4,
