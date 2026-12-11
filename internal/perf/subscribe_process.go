@@ -9,8 +9,6 @@ import (
 	"os"
 	"os/exec"
 	"time"
-
-	"github.com/gorilla/websocket"
 )
 
 // SubscribeWorkerEnv, when set, makes rpc_perf a worker process that reads some connections of a
@@ -49,8 +47,8 @@ func collectSplit(ctx context.Context, url string, reqs [][]byte, lines []subscr
 		return time.Time{}, time.Time{}, err
 	}
 	defer w.stop()
-	sockets, ids, rejected, err := subscribeInOrder(ctx, url, reqs, subs, heavy, order, w)
-	defer closeAll(sockets)
+	readers, ids, rejected, err := subscribeInOrder(ctx, url, reqs, subs, heavy, order, w)
+	defer closeAll(readers)
 	if err != nil {
 		return time.Time{}, time.Time{}, err
 	}
@@ -66,7 +64,7 @@ func collectSplit(ctx context.Context, url string, reqs [][]byte, lines []subscr
 	if err := w.enc.Encode(workerStart{Deadline: end.Add(notificationDrain)}); err != nil {
 		return time.Time{}, time.Time{}, fmt.Errorf("subscribe worker: %w", err)
 	}
-	listened := listenAll(ctx, sockets, ids, lines, end.Add(notificationDrain), parseWorkers)
+	listened := listenAll(ctx, readers, ids, lines, end.Add(notificationDrain), parseWorkers)
 	if ctx.Err() != nil {
 		return time.Time{}, time.Time{}, ctx.Err()
 	}
@@ -89,8 +87,8 @@ func collectSplit(ctx context.Context, url string, reqs [][]byte, lines []subscr
 
 // subscribeInOrder subscribes the connections one at a time in order: the light ones here, the heavy ones
 // through the worker, so the node sees the connections of both processes mixed as order gives them. It
-// returns the sockets, subscription ids and rejections of the light connections.
-func subscribeInOrder(ctx context.Context, url string, reqs [][]byte, subs [][]int, heavy []bool, order []int, w *worker) ([]*websocket.Conn, []map[string]int, []map[int]string, error) {
+// returns the readers, subscription ids and rejections of the light connections.
+func subscribeInOrder(ctx context.Context, url string, reqs [][]byte, subs [][]int, heavy []bool, order []int, w *worker) ([]*reader, []map[string]int, []map[int]string, error) {
 	slot := make([]int, len(heavy)) // the index of each connection among the light or the heavy ones
 	var light int
 	for i, h := range heavy {
@@ -101,26 +99,26 @@ func subscribeInOrder(ctx context.Context, url string, reqs [][]byte, subs [][]i
 			light++
 		}
 	}
-	sockets := make([]*websocket.Conn, light)
+	readers := make([]*reader, light)
 	ids := make([]map[string]int, light)
 	rejected := make([]map[int]string, light)
 	var errs []error
 	for _, i := range order {
 		if !heavy[i] {
 			var err error
-			sockets[slot[i]], ids[slot[i]], rejected[slot[i]], err = subscribe(ctx, url, reqs, subs[i])
+			readers[slot[i]], ids[slot[i]], rejected[slot[i]], err = subscribeAndRead(ctx, url, reqs, subs[i])
 			errs = append(errs, err)
 			continue
 		}
 		if err := w.enc.Encode(workerNext{Conn: slot[i]}); err != nil {
-			return sockets, ids, rejected, fmt.Errorf("subscribe worker: %w", err)
+			return readers, ids, rejected, fmt.Errorf("subscribe worker: %w", err)
 		}
 		var done workerNext
 		if err := w.receive(&done); err != nil {
-			return sockets, ids, rejected, err
+			return readers, ids, rejected, err
 		}
 	}
-	return sockets, ids, rejected, errors.Join(errs...)
+	return readers, ids, rejected, errors.Join(errs...)
 }
 
 func pick[T any](items []T, indexes []int) []T {
@@ -251,10 +249,10 @@ func RunSubscribeWorker(in io.Reader, out io.Writer) error {
 		return err
 	}
 	ctx := context.Background()
-	sockets := make([]*websocket.Conn, len(spec.Subs))
+	readers := make([]*reader, len(spec.Subs))
 	ids := make([]map[string]int, len(spec.Subs))
 	rejected := make([]map[int]string, len(spec.Subs))
-	defer closeAll(sockets)
+	defer closeAll(readers)
 	var errs []error
 	for range spec.Subs {
 		var next workerNext
@@ -263,7 +261,7 @@ func RunSubscribeWorker(in io.Reader, out io.Writer) error {
 		}
 		k := next.Conn
 		var err error
-		sockets[k], ids[k], rejected[k], err = subscribe(ctx, spec.URL, spec.Reqs, spec.Subs[k])
+		readers[k], ids[k], rejected[k], err = subscribeAndRead(ctx, spec.URL, spec.Reqs, spec.Subs[k])
 		errs = append(errs, err)
 		if err := enc.Encode(next); err != nil {
 			return err
@@ -281,7 +279,7 @@ func RunSubscribeWorker(in io.Reader, out io.Writer) error {
 		return fmt.Errorf("subscribe worker start: %w", err)
 	}
 	result := workerResult{Pid: os.Getpid()}
-	for _, c := range listenAll(ctx, sockets, ids, lines, start.Deadline, parseWorkers) {
+	for _, c := range listenAll(ctx, readers, ids, lines, start.Deadline, parseWorkers) {
 		wc := workerConn{Closed: c.closed, Notes: make([]wireNote, len(c.notes))}
 		for k, n := range c.notes {
 			wc.Notes[k] = newWireNote(n)

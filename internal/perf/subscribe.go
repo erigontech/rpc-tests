@@ -193,14 +193,14 @@ func collect(ctx context.Context, url string, reqs [][]byte, lines []subscriptio
 		start, end, err := collectSplit(ctx, url, reqs, lines, received, heavy, subscribeOrder(len(plan), seed), duration)
 		return received, start, end, err
 	}
-	sockets, subIDs, rejected, err := subscribeAll(ctx, url, reqs, subscriptions(received, len(reqs)))
-	defer closeAll(sockets)
+	readers, subIDs, rejected, err := subscribeAll(ctx, url, reqs, subscriptions(received, len(reqs)))
+	defer closeAll(readers)
 	if err != nil {
 		return nil, time.Time{}, time.Time{}, err
 	}
 	start := time.Now()
 	end := start.Add(duration)
-	listened := listenAll(ctx, sockets, subIDs, lines, end.Add(notificationDrain), parseWorkers)
+	listened := listenAll(ctx, readers, subIDs, lines, end.Add(notificationDrain), parseWorkers)
 	if ctx.Err() != nil {
 		return nil, time.Time{}, time.Time{}, ctx.Err()
 	}
@@ -228,9 +228,10 @@ func subscriptions(conns []connection, lineCount int) [][]int {
 	return subs
 }
 
-// subscribeAll opens one connection per entry of subs and sends its subscriptions, all at once.
-func subscribeAll(ctx context.Context, url string, reqs [][]byte, subs [][]int) ([]*websocket.Conn, []map[string]int, []map[int]string, error) {
-	sockets := make([]*websocket.Conn, len(subs))
+// subscribeAll opens one connection per entry of subs and sends its subscriptions, all at once, each
+// connection read from the end of its subscribes.
+func subscribeAll(ctx context.Context, url string, reqs [][]byte, subs [][]int) ([]*reader, []map[string]int, []map[int]string, error) {
+	readers := make([]*reader, len(subs))
 	ids := make([]map[string]int, len(subs)) // subscription id -> index of the subscription
 	rejected := make([]map[int]string, len(subs))
 	errs := make([]error, len(subs))
@@ -239,37 +240,42 @@ func subscribeAll(ctx context.Context, url string, reqs [][]byte, subs [][]int) 
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			sockets[i], ids[i], rejected[i], errs[i] = subscribe(ctx, url, reqs, subs[i])
+			readers[i], ids[i], rejected[i], errs[i] = subscribeAndRead(ctx, url, reqs, subs[i])
 		}()
 	}
 	wg.Wait()
-	return sockets, ids, rejected, errors.Join(errs...)
+	return readers, ids, rejected, errors.Join(errs...)
 }
 
-func closeAll(sockets []*websocket.Conn) {
-	for _, c := range sockets {
-		if c != nil {
-			c.Close()
+func closeAll(readers []*reader) {
+	for _, r := range readers {
+		if r != nil {
+			r.c.Close()
 		}
 	}
 }
 
-// listenAll reads the notifications of every socket until deadline, parsing at most workers at once.
-func listenAll(ctx context.Context, sockets []*websocket.Conn, ids []map[string]int, lines []subscriptionLine, deadline time.Time, workers int) []connection {
+// listenAll waits for the reads of every reader to end at deadline and returns their notifications,
+// parsing at most workers at once.
+func listenAll(ctx context.Context, readers []*reader, ids []map[string]int, lines []subscriptionLine, deadline time.Time, workers int) []connection {
+	for _, r := range readers {
+		r.c.SetReadDeadline(deadline) //nolint:errcheck
+	}
 	stop := context.AfterFunc(ctx, func() {
-		for _, c := range sockets {
-			c.SetReadDeadline(time.Now()) //nolint:errcheck
+		for _, r := range readers {
+			r.c.SetReadDeadline(time.Now()) //nolint:errcheck
 		}
 	})
 	defer stop()
-	out := make([]connection, len(sockets))
+	out := make([]connection, len(readers))
 	parsing := make(chan struct{}, workers)
 	var wg sync.WaitGroup
-	for i, c := range sockets {
+	for i, r := range readers {
 		wg.Add(1)
 		go func() {
 			defer wg.Done()
-			out[i].notes, out[i].closed = listen(c, ids[i], lines, deadline, parsing)
+			<-r.done
+			out[i].notes, out[i].closed = r.notifications(ids[i], lines, parsing), r.closed
 		}()
 	}
 	wg.Wait()
@@ -323,29 +329,53 @@ type rpcError struct {
 	Message string `json:"message"`
 }
 
-// listen reads the notifications of c until deadline, and tells whether the node closed c before.
-// A frame keeps the time it was read and is parsed only once the reads are over, so that parsing takes
-// no CPU from the reads of the other connections, which would take their arrival late. parsing bounds
-// the notifications parsed at once over all the connections.
-func listen(c *websocket.Conn, ids map[string]int, lines []subscriptionLine, deadline time.Time, parsing chan struct{}) ([]notification, bool) {
-	type frame struct {
-		msg     []byte
-		arrival time.Time
+// subscribeAndRead is subscribe with the connection read from the end of its subscribes: a notification
+// that arrives before the test starts keeps its arrival, so it is not taken for one of the test.
+func subscribeAndRead(ctx context.Context, url string, reqs [][]byte, subs []int) (*reader, map[string]int, map[int]string, error) {
+	c, ids, rejected, err := subscribe(ctx, url, reqs, subs)
+	if c == nil {
+		return nil, ids, rejected, err
 	}
-	var frames []frame
-	var closed bool
-	c.SetReadDeadline(deadline) //nolint:errcheck
-	for {
-		_, msg, err := c.ReadMessage()
-		if err != nil {
-			var netErr net.Error
-			closed = !errors.As(err, &netErr) || !netErr.Timeout()
-			break
+	return startReading(c), ids, rejected, err
+}
+
+// reader reads the frames of a connection until its read deadline, and tells whether the node closed the
+// connection before. A frame keeps the time it was read and is parsed only once the reads are over, so that
+// parsing takes no CPU from the reads of the other connections, which would take their arrival late.
+type reader struct {
+	c      *websocket.Conn
+	frames []frame
+	closed bool
+	done   chan struct{} // closed at the end of the reads
+}
+
+type frame struct {
+	msg     []byte
+	arrival time.Time
+}
+
+func startReading(c *websocket.Conn) *reader {
+	r := &reader{c: c, done: make(chan struct{})}
+	go func() {
+		defer close(r.done)
+		for {
+			_, msg, err := c.ReadMessage()
+			if err != nil {
+				var netErr net.Error
+				r.closed = !errors.As(err, &netErr) || !netErr.Timeout()
+				return
+			}
+			r.frames = append(r.frames, frame{msg, time.Now()})
 		}
-		frames = append(frames, frame{msg, time.Now()})
-	}
+	}()
+	return r
+}
+
+// notifications parses the frames read, once the reads are over; parsing bounds the notifications parsed
+// at once over all the connections.
+func (r *reader) notifications(ids map[string]int, lines []subscriptionLine, parsing chan struct{}) []notification {
 	var notes []notification
-	for _, f := range frames {
+	for _, f := range r.frames {
 		parsing <- struct{}{}
 		note, ok := parseFrame(f.msg, ids, lines)
 		<-parsing
@@ -354,7 +384,7 @@ func listen(c *websocket.Conn, ids map[string]int, lines []subscriptionLine, dea
 			notes = append(notes, note)
 		}
 	}
-	return notes, closed
+	return notes
 }
 
 // parseFrame returns the notification of a frame, and false for a frame that is not a counted

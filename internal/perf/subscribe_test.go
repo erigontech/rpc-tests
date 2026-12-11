@@ -35,16 +35,20 @@ type fakeHead struct {
 // wsNode is a WebSocket node that, once conns connections have subscribed, sends heads to every
 // subscription of each connection, after the delay of the connection.
 type wsNode struct {
-	conns      int
-	heads      []fakeHead
-	delay      func(conn int) time.Duration
-	skip       func(conn int, h fakeHead) bool // the head is not sent to this connection
-	twice      func(conn int, h fakeHead) bool // the head is sent twice to this connection
-	reject     func(conn int) bool             // the subscribe of this connection is answered with an error
-	closeAfter func(conn int) int              // the connection is closed after this many heads; 0 = never
-	skipLog    func(conn int, h fakeHead, index int) bool
-	noLogTime  bool // logs are sent without blockTimestamp
-	lines      int  // subscriptions per connection, the lines of the pattern; 0 = 1
+	conns  int
+	heads  []fakeHead
+	delay  func(conn int) time.Duration
+	skip   func(conn int, h fakeHead) bool // the head is not sent to this connection
+	twice  func(conn int, h fakeHead) bool // the head is sent twice to this connection
+	reject func(conn int) bool             // the subscribe of this connection is answered with an error
+	// early is the heads sent to a connection as soon as it has subscribed, before the other connections.
+	early func(conn int) []fakeHead
+	// answerDelay delays the answers to the subscribes of a connection.
+	answerDelay func(conn int) time.Duration
+	closeAfter  func(conn int) int // the connection is closed after this many heads; 0 = never
+	skipLog     func(conn int, h fakeHead, index int) bool
+	noLogTime   bool // logs are sent without blockTimestamp
+	lines       int  // subscriptions per connection, the lines of the pattern; 0 = 1
 	// receipts returns the receipts of h sent to conn, as the notifications that carry them; nil = all
 	// the receipts of h in one notification.
 	receipts func(conn int, h fakeHead) [][]int
@@ -88,6 +92,9 @@ func startWSNode(t *testing.T, n *wsNode) string {
 		n.accepted++
 		n.mu.Unlock()
 		subs := n.subscribe(t, c, conn)
+		if n.early != nil && !n.send(c, conn, subs, n.early(conn)) {
+			return
+		}
 		<-n.ready
 		time.Sleep(100 * time.Millisecond)
 		for i, h := range n.heads {
@@ -105,13 +112,8 @@ func startWSNode(t *testing.T, n *wsNode) string {
 				times = 2
 			}
 			for range times {
-				for _, sub := range subs {
-					for _, result := range n.results(conn, sub.typ, h) {
-						note := fmt.Sprintf(`{"jsonrpc":"2.0","method":"eth_subscription","params":{"subscription":%q,"result":%s}}`, sub.id, result)
-						if c.WriteMessage(websocket.TextMessage, []byte(note)) != nil {
-							return
-						}
-					}
+				if !n.send(c, conn, subs, []fakeHead{h}) {
+					return
 				}
 			}
 		}
@@ -126,6 +128,21 @@ func startWSNode(t *testing.T, n *wsNode) string {
 }
 
 type fakeSub struct{ id, typ string }
+
+// send sends heads to every subscription of subs on c, and tells whether the writes succeeded.
+func (n *wsNode) send(c *websocket.Conn, conn int, subs []fakeSub, heads []fakeHead) bool {
+	for _, h := range heads {
+		for _, sub := range subs {
+			for _, result := range n.results(conn, sub.typ, h) {
+				note := fmt.Sprintf(`{"jsonrpc":"2.0","method":"eth_subscription","params":{"subscription":%q,"result":%s}}`, sub.id, result)
+				if c.WriteMessage(websocket.TextMessage, []byte(note)) != nil {
+					return false
+				}
+			}
+		}
+	}
+	return true
+}
 
 // results returns the notification results of h for a subscription of typ on conn.
 func (n *wsNode) results(conn int, typ string, h fakeHead) []string {
@@ -279,6 +296,9 @@ func (n *wsNode) subscribe(t *testing.T, c *websocket.Conn, conn int) []fakeSub 
 			n.types[conn] = append(n.types[conn], fmt.Sprint(req.Params[0]))
 			n.mu.Unlock()
 		}
+		if n.answerDelay != nil {
+			time.Sleep(n.answerDelay(conn))
+		}
 		if err := c.WriteMessage(websocket.TextMessage, resp); err != nil {
 			return subs
 		}
@@ -354,6 +374,29 @@ func TestRunSubscriptionsCountsMissingAndDuplicateNotifications(t *testing.T) {
 	}
 	if metrics.Requests != 7 || metrics.Success >= 1 {
 		t.Errorf("requests %d success %v: want 5 received, 1 duplicate and 1 missing", metrics.Requests, metrics.Success)
+	}
+}
+
+func TestRunSubscriptionsLeavesOutTheHeadsSentWhileTheConnectionsSubscribe(t *testing.T) {
+	hs := heads(4)
+	node := &wsNode{
+		conns: 2, heads: hs[1:],
+		early: func(conn int) []fakeHead {
+			if conn == 0 {
+				return hs[:1]
+			}
+			return nil
+		},
+		answerDelay: func(conn int) time.Duration { return time.Duration(conn) * 300 * time.Millisecond },
+	}
+	addr := startWSNode(t, node)
+
+	_, results, err := runSubscriptions(context.Background(), "ws://"+addr, "http://"+addr, [][]byte{[]byte(newHeadsRequest)}, 2, time.Second, filepath.Join(t.TempDir(), "run.bin"))
+	if err != nil {
+		t.Fatalf("runSubscriptions: %v", err)
+	}
+	if row := results.apis["newHeads latency"]; row == nil || row.errors[errMissing] != 0 || row.requests != 6 {
+		t.Errorf("row %+v: want the 3 heads of the test on both subscriptions, and the head sent before the second subscribe left out", row)
 	}
 }
 
@@ -834,7 +877,7 @@ func TestRunSubscriptionsGivesNoLatencyToANotificationWithoutTimestamp(t *testin
 	}
 }
 
-func TestListenTakesTheArrivalOfANotificationWhileTheOneBeforeIsParsed(t *testing.T) {
+func TestListenAllTakesTheArrivalOfANotificationWhileTheOneBeforeIsParsed(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		c, err := (&websocket.Upgrader{}).Upgrade(w, r, nil)
 		if err != nil {
@@ -870,7 +913,7 @@ func TestListenTakesTheArrivalOfANotificationWhileTheOneBeforeIsParsed(t *testin
 	defer func() { parseResult = parse }()
 
 	lines := []subscriptionLine{{typ: "transactionReceipts"}, {typ: "newHeads", group: 1}}
-	notes, _ := listen(c, map[string]int{"0x1": 0, "0x2": 1}, lines, time.Now().Add(parseTime+time.Second), make(chan struct{}, 1))
+	notes := listenAll(context.Background(), []*reader{startReading(c)}, []map[string]int{{"0x1": 0, "0x2": 1}}, lines, time.Now().Add(parseTime+time.Second), 1)[0].notes
 	if len(notes) != 2 {
 		t.Fatalf("notifications %d: want the receipts and the head", len(notes))
 	}
@@ -879,7 +922,7 @@ func TestListenTakesTheArrivalOfANotificationWhileTheOneBeforeIsParsed(t *testin
 	}
 }
 
-func TestListenParsesNoNotificationBeforeTheDeadline(t *testing.T) {
+func TestListenAllParsesNoNotificationBeforeTheDeadline(t *testing.T) {
 	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		c, err := (&websocket.Upgrader{}).Upgrade(w, r, nil)
 		if err != nil {
@@ -909,7 +952,7 @@ func TestListenParsesNoNotificationBeforeTheDeadline(t *testing.T) {
 	defer func() { parseResult = parse }()
 
 	deadline := time.Now().Add(300 * time.Millisecond)
-	notes, _ := listen(c, map[string]int{"0x1": 0}, []subscriptionLine{{typ: "newHeads"}}, deadline, make(chan struct{}, 1))
+	notes := listenAll(context.Background(), []*reader{startReading(c)}, []map[string]int{{"0x1": 0}}, []subscriptionLine{{typ: "newHeads"}}, deadline, 1)[0].notes
 	if len(notes) != 1 || len(parsed) != 1 {
 		t.Fatalf("notifications %d, parsed %d: want the head", len(notes), len(parsed))
 	}
