@@ -614,6 +614,17 @@ func measure(ctx context.Context, conns []connection, lines []subscriptionLine, 
 		}
 		return typ
 	}
+	blockErrors := map[uint64]map[string]int{} // by block number, the errors of its notifications
+	countBlockError := func(number uint64, err string) {
+		if blockErrors[number] == nil {
+			blockErrors[number] = map[string]int{}
+		}
+		blockErrors[number][err]++
+	}
+	fail := func(sub int, number uint64, err string) {
+		add(sub, &vegeta.Result{Error: err})
+		countBlockError(number, err)
+	}
 
 	for i, conn := range conns {
 		class = conn.class
@@ -651,6 +662,7 @@ func measure(ctx context.Context, conns []connection, lines []subscriptionLine, 
 			seen[n.sub][n.key], numbers[n.sub][n.number] = true, true
 			typ := add(n.sub, r)
 			if r.Code != 200 {
+				countBlockError(n.number, r.Error)
 				continue
 			}
 			if first := eventFirst[eventKey(n, lines)]; !n.arrival.Equal(first) {
@@ -688,15 +700,15 @@ func measure(ctx context.Context, conns []connection, lines []subscriptionLine, 
 				count, counted := txCounts[number]
 				switch {
 				case line.typ == subNewHeads && !numbers[sub][number]:
-					add(sub, &vegeta.Result{Error: errMissing})
+					fail(sub, number, errMissing)
 				case line.typ != subReceipts:
 				case !counted:
 					add(sub, &vegeta.Result{Error: errReceiptsUnchecked})
 				case count == 0:
 				case !numbers[sub][number]:
-					add(sub, &vegeta.Result{Error: errMissing})
+					fail(sub, number, errMissing)
 				case receipts[sub][number] != count:
-					add(sub, &vegeta.Result{Error: errReceiptCount})
+					fail(sub, number, errReceiptCount)
 				}
 				keys, checked := expected[j][number]
 				if line.typ == subLogs && !checked {
@@ -704,14 +716,90 @@ func measure(ctx context.Context, conns []connection, lines []subscriptionLine, 
 				}
 				for _, key := range keys {
 					if !seen[sub][key] {
-						add(sub, &vegeta.Result{Error: errMissing})
+						fail(sub, number, errMissing)
 					}
 				}
 			}
 		}
 	}
 	metrics.Close()
+	results.blocks = describeBlocks(conns, lines, start, blockErrors, txCounts)
 	return &metrics, results, nil
+}
+
+// describeBlocks returns, for each block number with errors, a line with its errors and one line per hash
+// notified at that number: its first arrival from start, the newHeads subscriptions that received it,
+// and the receipt counts and logs notified for it. They tell a reorg, a late block or a block without logs
+// apart from a fault of the node.
+func describeBlocks(conns []connection, lines []subscriptionLine, start time.Time, blockErrors map[uint64]map[string]int, txCounts map[uint64]int) []string {
+	if len(blockErrors) == 0 {
+		return nil
+	}
+	type hashInfo struct {
+		first    time.Time
+		heads    map[int]bool    // the newHeads subscriptions that received it
+		receipts map[int]bool    // the receipt counts of its notifications
+		logs     map[string]bool // its logs notified on any subscription
+	}
+	byNumber := map[uint64]map[string]*hashInfo{}
+	headSubs, logsLines := 0, false
+	for i, conn := range conns {
+		for _, j := range conn.lines {
+			if _, rejected := conn.rejected[i*len(lines)+j]; !rejected && lines[j].typ == subNewHeads {
+				headSubs++
+			}
+			logsLines = logsLines || lines[j].typ == subLogs
+		}
+		for _, n := range conn.notes {
+			if blockErrors[n.number] == nil {
+				continue
+			}
+			if byNumber[n.number] == nil {
+				byNumber[n.number] = map[string]*hashInfo{}
+			}
+			h := byNumber[n.number][n.blockHash]
+			if h == nil {
+				h = &hashInfo{first: n.arrival, heads: map[int]bool{}, receipts: map[int]bool{}, logs: map[string]bool{}}
+				byNumber[n.number][n.blockHash] = h
+			}
+			if n.arrival.Before(h.first) {
+				h.first = n.arrival
+			}
+			switch lines[n.sub%len(lines)].typ {
+			case subNewHeads:
+				h.heads[n.sub] = true
+			case subReceipts:
+				h.receipts[n.receipts] = true
+			case subLogs:
+				h.logs[n.key] = true
+			}
+		}
+	}
+	var out []string
+	for _, number := range slices.Sorted(maps.Keys(blockErrors)) {
+		var errs []string
+		for _, err := range slices.Sorted(maps.Keys(blockErrors[number])) {
+			errs = append(errs, fmt.Sprintf("%s x%d", err, blockErrors[number][err]))
+		}
+		line := fmt.Sprintf("      block %d: %s", number, strings.Join(errs, ", "))
+		if count, ok := txCounts[number]; ok {
+			line += fmt.Sprintf("; %d transactions", count)
+		}
+		out = append(out, line)
+		hashes := byNumber[number]
+		for _, hash := range slices.SortedFunc(maps.Keys(hashes), func(a, b string) int { return hashes[a].first.Compare(hashes[b].first) }) {
+			h := hashes[hash]
+			line := fmt.Sprintf("        hash %s first %+.3fs, newHeads %d of %d", hash, h.first.Sub(start).Seconds(), len(h.heads), headSubs)
+			if len(h.receipts) > 0 {
+				line += fmt.Sprintf(", receipts %v", slices.Sorted(maps.Keys(h.receipts)))
+			}
+			if logsLines {
+				line += fmt.Sprintf(", logs %d", len(h.logs))
+			}
+			out = append(out, line)
+		}
+	}
+	return out
 }
 
 func eventKey(n notification, lines []subscriptionLine) string {

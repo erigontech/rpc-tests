@@ -641,7 +641,7 @@ func (pt *PerfTest) processResults(testNumber, repetition int, name string, qps,
 	case pt.Config.ByID:
 		lines = formatIDResults(results.apis, pt.Config.MorePercentiles)
 	}
-	for _, line := range lines {
+	for _, line := range append(lines, results.blocks...) {
 		fmt.Println(line)
 	}
 	if node != nil {
@@ -887,6 +887,7 @@ type attackResults struct {
 	apis       map[string]*apiResult // by method, or by id with ByID, for targets tagged by loadTargets
 	ok         vegeta.LatencyMetrics
 	okRequests int
+	blocks     []string // in a subscription test, the lines that describe the blocks of the errors
 }
 
 // apiInfos returns the rows of the JSON report, nil when there is none.
