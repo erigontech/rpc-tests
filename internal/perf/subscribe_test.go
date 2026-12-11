@@ -400,6 +400,69 @@ func TestRunSubscriptionsLeavesOutTheHeadsSentWhileTheConnectionsSubscribe(t *te
 	}
 }
 
+func TestRunSubscriptionsDescribesTheBlocksOfTheErrors(t *testing.T) {
+	hs := heads(3)
+	node := &wsNode{conns: 2, heads: hs, skip: func(conn int, h fakeHead) bool { return conn == 1 && h.number == hs[1].number }}
+	addr := startWSNode(t, node)
+
+	_, results, err := runSubscriptions(context.Background(), "ws://"+addr, "http://"+addr, [][]byte{[]byte(newHeadsRequest)}, 2, time.Second, filepath.Join(t.TempDir(), "run.bin"))
+	if err != nil {
+		t.Fatalf("runSubscriptions: %v", err)
+	}
+	want := []string{
+		`^      block 101: missing notification x1$`,
+		`^        hash ` + hs[1].hash + ` first [+-]\d+\.\d{3}s, newHeads 1 of 2$`,
+	}
+	if len(results.blocks) != len(want) {
+		t.Fatalf("block lines %q: want the block of the missing head and its hash", results.blocks)
+	}
+	for i, re := range want {
+		if !regexp.MustCompile(re).MatchString(results.blocks[i]) {
+			t.Errorf("line %q, want %s", results.blocks[i], re)
+		}
+	}
+}
+
+func TestRunSubscriptionsDescribesEachHashOfABlockWithTheWrongReceiptCount(t *testing.T) {
+	hs := headsWithTxs(3, 1)
+	other := hs[1]
+	other.hash, other.txs = fmt.Sprintf("0x%064x", 999), 3 // a second block 101, as after a reorg
+	hs[1].txs = 2
+	node := &wsNode{conns: 1, lines: 2, heads: []fakeHead{hs[0], hs[1], other, hs[2]}}
+	addr := startWSNode(t, node)
+
+	_, results, err := runSubscriptions(context.Background(), "ws://"+addr, "http://"+addr, [][]byte{[]byte(newHeadsRequest), []byte(receiptsRequest)}, 1, time.Second, filepath.Join(t.TempDir(), "run.bin"))
+	if err != nil {
+		t.Fatalf("runSubscriptions: %v", err)
+	}
+	want := []string{
+		`^      block 101: wrong receipt count x1; 3 transactions$`,
+		`^        hash ` + hs[1].hash + ` first [+-]\d+\.\d{3}s, newHeads 1 of 1, receipts \[2\]$`,
+		`^        hash ` + other.hash + ` first [+-]\d+\.\d{3}s, newHeads 1 of 1, receipts \[3\]$`,
+	}
+	if len(results.blocks) != len(want) {
+		t.Fatalf("block lines %q: want the block and its 2 hashes", results.blocks)
+	}
+	for i, re := range want {
+		if !regexp.MustCompile(re).MatchString(results.blocks[i]) {
+			t.Errorf("line %q, want %s", results.blocks[i], re)
+		}
+	}
+}
+
+func TestRunSubscriptionsDescribesNoBlockWithoutErrors(t *testing.T) {
+	node := &wsNode{conns: 2, heads: heads(3)}
+	addr := startWSNode(t, node)
+
+	_, results, err := runSubscriptions(context.Background(), "ws://"+addr, "http://"+addr, [][]byte{[]byte(newHeadsRequest)}, 2, time.Second, filepath.Join(t.TempDir(), "run.bin"))
+	if err != nil {
+		t.Fatalf("runSubscriptions: %v", err)
+	}
+	if len(results.blocks) != 0 {
+		t.Errorf("block lines %q: want none", results.blocks)
+	}
+}
+
 func TestRunSubscriptionsRejectsUnsupportedTypes(t *testing.T) {
 	for _, req := range []string{
 		`{"jsonrpc":"2.0","method":"eth_subscribe","params":["newPendingTransactions"],"id":1}`,
