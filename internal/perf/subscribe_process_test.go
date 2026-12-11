@@ -121,6 +121,59 @@ func TestCollectSplitSubscribesTheConnectionsOfBothProcessesInTheGivenOrder(t *t
 	}
 }
 
+func TestCollectSplitTakesTheArrivalOfTheHeadsSentWhileTheConnectionsSubscribe(t *testing.T) {
+	hs := headsWithTxs(2, 1)
+	node := &wsNode{
+		conns: 4, total: 4, linesOf: func(string) int { return 1 }, heads: hs[1:],
+		early: func(conn int) []fakeHead {
+			if conn < 3 {
+				return hs[:1]
+			}
+			return nil
+		},
+		answerDelay: func(conn int) time.Duration {
+			if conn == 3 {
+				return 300 * time.Millisecond
+			}
+			return 0
+		},
+	}
+	addr := startWSNode(t, node)
+	reqs := [][]byte{[]byte(newHeadsRequest), []byte(receiptsRequest)}
+	lines, err := subscriptionLines(reqs)
+	if err != nil {
+		t.Fatal(err)
+	}
+	plan, err := clientConnections(4, lines, []ClientClass{{Name: "wallet", Share: 1, First: 0, Count: 1}, {Name: "indexer", Share: 1, First: 1, Count: 1}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	received := make([]connection, len(plan))
+	for i, p := range plan {
+		received[i].class, received[i].lines = p.class, p.lines
+	}
+
+	start, _, err := collectSplit(context.Background(), "ws://"+addr, reqs, lines, received, heavyConnections(plan, lines), []int{0, 1, 2, 3}, 100*time.Millisecond)
+	if err != nil {
+		t.Fatalf("collectSplit: %v", err)
+	}
+	early := 0
+	for i, c := range received {
+		for _, n := range c.notes {
+			if n.number != hs[0].number {
+				continue
+			}
+			early++
+			if !n.arrival.Before(start) {
+				t.Errorf("connection %d of class %s: the head sent before the last subscribe arrived %v after the start, want before", i, c.class, n.arrival.Sub(start))
+			}
+		}
+	}
+	if early != 3 {
+		t.Errorf("notifications of the head sent before the last subscribe %d, want one on each of the 3 connections subscribed before", early)
+	}
+}
+
 func TestSubscribeOrderDependsOnlyOnTheSeed(t *testing.T) {
 	if a, b := subscribeOrder(500, 7), subscribeOrder(500, 7); !reflect.DeepEqual(a, b) {
 		t.Error("the same seed gave two orders")
