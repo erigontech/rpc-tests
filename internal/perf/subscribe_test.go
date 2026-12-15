@@ -923,6 +923,23 @@ func TestRunSubscriptionsCountsMissingAndIncompleteReceipts(t *testing.T) {
 	}
 }
 
+func TestRunSubscriptionsTakesTheTimestampOfReceiptsWithoutLogsFromTheirHead(t *testing.T) {
+	node := &wsNode{conns: 2, lines: 2, heads: headsWithTxs(2, 1), noReceiptLogs: true}
+	addr := startWSNode(t, node)
+
+	_, results, err := runSubscriptions(context.Background(), "ws://"+addr, "http://"+addr, [][]byte{[]byte(newHeadsRequest), []byte(receiptsRequest)}, 2, time.Second, filepath.Join(t.TempDir(), "run.bin"))
+	if err != nil {
+		t.Fatalf("runSubscriptions: %v", err)
+	}
+	row := results.apis["transactionReceipts latency"]
+	if row == nil || row.requests != 4 || len(row.errors) > 0 {
+		t.Fatalf("row %+v: want the 4 notifications measured against the timestamp of their head", row)
+	}
+	if row.latencies.Min <= 0 || row.latencies.Max > time.Minute {
+		t.Errorf("latencies %v..%v: want the arrival minus the block timestamp", row.latencies.Min, row.latencies.Max)
+	}
+}
+
 func TestRunSubscriptionsGivesNoLatencyToANotificationWithoutTimestamp(t *testing.T) {
 	node := &wsNode{conns: 1, heads: headsWithTxs(1, 2), noReceiptLogs: true, receipts: func(int, fakeHead) [][]int { return [][]int{{0}, {1}} }}
 	addr := startWSNode(t, node)

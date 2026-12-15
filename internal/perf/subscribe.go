@@ -470,7 +470,8 @@ func parseNotification(typ string, result json.RawMessage) (note notification, n
 		} else if json.Unmarshal(result, &receipts) != nil || len(receipts) == 0 {
 			return note, "", "", false
 		}
-		// A receipt has no block timestamp of its own on every client: take the one of a log when it lacks it.
+		// A receipt has no block timestamp of its own on every client: take the one of a log when it lacks it,
+		// or, in measure, the one of the head of the same block when it has no log.
 		for _, r := range receipts {
 			if stamp = r.BlockTimestamp; stamp == "" && len(r.Logs) > 0 {
 				stamp = r.Logs[0].BlockTimestamp
@@ -537,6 +538,7 @@ func measure(ctx context.Context, conns []connection, lines []subscriptionLine, 
 	}
 	blockFirst := map[string]time.Time{}
 	headFirst := map[string]time.Time{}  // by block hash, the first arrival of its head on any connection
+	headStamp := map[string]time.Time{}  // by block hash, the timestamp its head carries
 	eventFirst := map[string]time.Time{} // by pattern line and event
 	for _, conn := range conns {
 		for _, n := range conn.notes {
@@ -545,6 +547,9 @@ func measure(ctx context.Context, conns []connection, lines []subscriptionLine, 
 			}
 			if t, ok := headFirst[n.blockHash]; lines[n.sub%len(lines)].typ == subNewHeads && (!ok || n.arrival.Before(t)) {
 				headFirst[n.blockHash] = n.arrival
+			}
+			if lines[n.sub%len(lines)].typ == subNewHeads && !n.timestamp.IsZero() {
+				headStamp[n.blockHash] = n.timestamp
 			}
 			event := eventKey(n, lines)
 			if t, ok := eventFirst[event]; !ok || n.arrival.Before(t) {
@@ -645,6 +650,9 @@ func measure(ctx context.Context, conns []connection, lines []subscriptionLine, 
 			}
 			if seen[n.sub] == nil {
 				seen[n.sub], numbers[n.sub], receipts[n.sub] = map[string]bool{}, map[uint64]bool{}, map[uint64]int{}
+			}
+			if n.timestamp.IsZero() {
+				n.timestamp = headStamp[n.blockHash]
 			}
 			r := &vegeta.Result{Code: 200, Timestamp: n.arrival}
 			if !n.timestamp.IsZero() {

@@ -263,7 +263,8 @@ subscription with a `transactionHashes` filter is not.
 Each notification is one result:
 
 - latency: the arrival time minus the block timestamp (`timestamp` of a head, `blockTimestamp` of a log;
-  for receipts, the `blockTimestamp` of a receipt or, when it has none, of one of its logs),
+  for receipts, the `blockTimestamp` of a receipt or, when it has none, of one of its logs or of
+  the head of the same block received by any `newHeads` subscription),
   the start of the slot, the same reference for every client. It covers the whole path: block
   propagation, consensus client, execution, forkchoiceUpdated and the notification itself. The arrival
   time is read right after the WebSocket frame, and the notifications are parsed only once the reads are
