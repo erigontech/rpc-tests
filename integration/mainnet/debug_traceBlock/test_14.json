@@ -1,0 +1,29 @@
+[
+  {
+    "request": {
+      "id": 1,
+      "jsonrpc": "2.0",
+      "method": "debug_traceBlock",
+      "params": [
+        "0x01",
+        {
+          "enableMemory": false,
+          "disableStack": false,
+          "disableStorage": false
+        }
+      ]
+    },
+    "response": {
+      "id": 1,
+      "jsonrpc": "2.0",
+      "error": {
+        "code": -32000,
+        "message": "could not decode block: rlp: expected List"
+      }
+    },
+    "test": {
+      "description": "invalid RLP",
+      "reference": ""
+    }
+  }
+]
