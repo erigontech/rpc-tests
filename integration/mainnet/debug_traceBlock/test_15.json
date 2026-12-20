@@ -1,0 +1,29 @@
+[
+  {
+    "request": {
+      "id": 1,
+      "jsonrpc": "2.0",
+      "method": "debug_traceBlock",
+      "params": [
+        "0x",
+        {
+          "enableMemory": false,
+          "disableStack": false,
+          "disableStorage": false
+        }
+      ]
+    },
+    "response": {
+      "id": 1,
+      "jsonrpc": "2.0",
+      "error": {
+        "code": -32000,
+        "message": "could not decode block: EOF"
+      }
+    },
+    "test": {
+      "description": "empty RLP",
+      "reference": ""
+    }
+  }
+]
