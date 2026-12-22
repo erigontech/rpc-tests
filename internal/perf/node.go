@@ -1,7 +1,6 @@
 package perf
 
 import (
-	"bufio"
 	"bytes"
 	"fmt"
 	"os"
@@ -18,22 +17,32 @@ const userHZ = 100
 const nodeSampleInterval = time.Second
 
 // NodeInfo holds the resources the node process used during a test repetition, read from /proc.
+// The RSS is the sum of anonymous memory (heap, stacks), resident pages of mapped files and shared memory;
+// each max is taken on its own, so the max of the parts can be of different samples.
 type NodeInfo struct {
-	Process       string  `json:"process"`
-	PID           int     `json:"pid"`
-	Seconds       float64 `json:"seconds"`
-	CPUSeconds    float64 `json:"cpuSeconds"`
-	RSSStartBytes uint64  `json:"rssStartBytes"`
-	RSSEndBytes   uint64  `json:"rssEndBytes"`
-	RSSMaxBytes   uint64  `json:"rssMaxBytes"`
-	WriteSyscalls *uint64 `json:"writeSyscalls,omitempty"`
-	SamplesFile   string  `json:"samplesFile"`
+	Process           string  `json:"process"`
+	PID               int     `json:"pid"`
+	Seconds           float64 `json:"seconds"`
+	CPUSeconds        float64 `json:"cpuSeconds"`
+	RSSStartBytes     uint64  `json:"rssStartBytes"`
+	RSSEndBytes       uint64  `json:"rssEndBytes"`
+	RSSMaxBytes       uint64  `json:"rssMaxBytes"`
+	RSSAnonStartBytes uint64  `json:"rssAnonStartBytes"`
+	RSSAnonEndBytes   uint64  `json:"rssAnonEndBytes"`
+	RSSAnonMaxBytes   uint64  `json:"rssAnonMaxBytes"`
+	RSSFileMaxBytes   uint64  `json:"rssFileMaxBytes"`
+	RSSShmemMaxBytes  uint64  `json:"rssShmemMaxBytes"`
+	WriteSyscalls     *uint64 `json:"writeSyscalls,omitempty"`
+	SamplesFile       string  `json:"samplesFile"`
 }
 
 type procSample struct {
 	at            time.Time
 	cpuTicks      uint64
 	rssBytes      uint64
+	rssAnonBytes  uint64
+	rssFileBytes  uint64
+	rssShmemBytes uint64
 	writeSyscalls uint64
 	// hasIO is false when io cannot be read: it is readable only by the owner of the process.
 	hasIO bool
@@ -79,44 +88,55 @@ func readProcSample(procDir string, pid int) (procSample, error) {
 	}
 	s.cpuTicks = utime + stime
 
-	rssKB, err := procField(filepath.Join(dir, "status"), "VmRSS:")
+	rss, err := procFields(filepath.Join(dir, "status"), "VmRSS:", "RssAnon:", "RssFile:", "RssShmem:")
 	if err != nil {
 		return s, err
 	}
-	s.rssBytes = rssKB * 1024
+	s.rssBytes, s.rssAnonBytes, s.rssFileBytes, s.rssShmemBytes = rss[0]*1024, rss[1]*1024, rss[2]*1024, rss[3]*1024
 
-	s.writeSyscalls, err = procField(filepath.Join(dir, "io"), "syscw:")
-	s.hasIO = err == nil
+	if io, err := procFields(filepath.Join(dir, "io"), "syscw:"); err == nil {
+		s.writeSyscalls, s.hasIO = io[0], true
+	}
 	return s, nil
 }
 
-// procField returns the first number after key in a "key value [unit]" /proc file.
-func procField(path, key string) (uint64, error) {
-	f, err := os.Open(path)
+// procFields returns the first number after each key in a "key value [unit]" /proc file, read once.
+func procFields(path string, keys ...string) ([]uint64, error) {
+	data, err := os.ReadFile(path)
 	if err != nil {
-		return 0, err
+		return nil, err
 	}
-	defer f.Close()
-	scanner := bufio.NewScanner(f)
-	for scanner.Scan() {
-		fields := strings.Fields(scanner.Text())
-		if len(fields) >= 2 && fields[0] == key {
-			return strconv.ParseUint(fields[1], 10, 64)
+	values := make(map[string]string)
+	for line := range strings.Lines(string(data)) {
+		if fields := strings.Fields(line); len(fields) >= 2 {
+			values[fields[0]] = fields[1]
 		}
 	}
-	return 0, fmt.Errorf("%s not found in %s", key, path)
+	numbers := make([]uint64, len(keys))
+	for i, key := range keys {
+		value, ok := values[key]
+		if !ok {
+			return nil, fmt.Errorf("%s not found in %s", key, path)
+		}
+		if numbers[i], err = strconv.ParseUint(value, 10, 64); err != nil {
+			return nil, fmt.Errorf("bad %s in %s: %w", key, path, err)
+		}
+	}
+	return numbers, nil
 }
 
 func summarizeNode(process string, pid int, samples []procSample, samplesFile string) *NodeInfo {
 	first, last := samples[0], samples[len(samples)-1]
 	node := &NodeInfo{
-		Process:       process,
-		PID:           pid,
-		Seconds:       last.at.Sub(first.at).Seconds(),
-		CPUSeconds:    float64(last.cpuTicks-first.cpuTicks) / userHZ,
-		RSSStartBytes: first.rssBytes,
-		RSSEndBytes:   last.rssBytes,
-		SamplesFile:   samplesFile,
+		Process:           process,
+		PID:               pid,
+		Seconds:           last.at.Sub(first.at).Seconds(),
+		CPUSeconds:        float64(last.cpuTicks-first.cpuTicks) / userHZ,
+		RSSStartBytes:     first.rssBytes,
+		RSSEndBytes:       last.rssBytes,
+		RSSAnonStartBytes: first.rssAnonBytes,
+		RSSAnonEndBytes:   last.rssAnonBytes,
+		SamplesFile:       samplesFile,
 	}
 	if first.hasIO && last.hasIO {
 		writeSyscalls := last.writeSyscalls - first.writeSyscalls
@@ -124,6 +144,9 @@ func summarizeNode(process string, pid int, samples []procSample, samplesFile st
 	}
 	for _, s := range samples {
 		node.RSSMaxBytes = max(node.RSSMaxBytes, s.rssBytes)
+		node.RSSAnonMaxBytes = max(node.RSSAnonMaxBytes, s.rssAnonBytes)
+		node.RSSFileMaxBytes = max(node.RSSFileMaxBytes, s.rssFileBytes)
+		node.RSSShmemMaxBytes = max(node.RSSShmemMaxBytes, s.rssShmemBytes)
 	}
 	return node
 }
@@ -149,7 +172,7 @@ func startNodeSampler(procDir, process string, pid int, interval time.Duration, 
 	if err != nil {
 		return nil, err
 	}
-	if _, err := f.WriteString("ms,cpuTicks,rssBytes,writeSyscalls\n"); err != nil {
+	if _, err := f.WriteString("ms,cpuTicks,rssBytes,writeSyscalls,rssAnonBytes,rssFileBytes,rssShmemBytes\n"); err != nil {
 		f.Close()
 		return nil, err
 	}
@@ -182,7 +205,8 @@ func (s *nodeSampler) add(sample procSample) {
 	if sample.hasIO {
 		writeSyscalls = strconv.FormatUint(sample.writeSyscalls, 10)
 	}
-	fmt.Fprintf(s.csv, "%d,%d,%d,%s\n", sample.at.UnixMilli(), sample.cpuTicks, sample.rssBytes, writeSyscalls)
+	fmt.Fprintf(s.csv, "%d,%d,%d,%s,%d,%d,%d\n", sample.at.UnixMilli(), sample.cpuTicks, sample.rssBytes, writeSyscalls,
+		sample.rssAnonBytes, sample.rssFileBytes, sample.rssShmemBytes)
 }
 
 // stop takes the last sample and returns the summary of the repetition.
@@ -214,8 +238,9 @@ func (pt *PerfTest) startNodeSampler() *nodeSampler {
 // formatNode is the console line of the node resources of a repetition.
 func formatNode(node *NodeInfo) string {
 	rssDeltaMiB := (int64(node.RSSEndBytes) - int64(node.RSSStartBytes)) >> 20
-	line := fmt.Sprintf("      node cpu=%.1fs (%.1f%%) rss max=%.2fGiB (%+dMiB)",
-		node.CPUSeconds, 100*node.CPUSeconds/node.Seconds, float64(node.RSSMaxBytes)/(1<<30), rssDeltaMiB)
+	line := fmt.Sprintf("      node cpu=%.1fs (%.1f%%) rss max=%.2fGiB (%+dMiB) anon max=%.2fGiB file max=%.2fGiB",
+		node.CPUSeconds, 100*node.CPUSeconds/node.Seconds, float64(node.RSSMaxBytes)/(1<<30), rssDeltaMiB,
+		float64(node.RSSAnonMaxBytes)/(1<<30), float64(node.RSSFileMaxBytes)/(1<<30))
 	if node.WriteSyscalls != nil {
 		line += fmt.Sprintf(" write syscalls=%d (%.0f/s)", *node.WriteSyscalls, float64(*node.WriteSyscalls)/node.Seconds)
 	}

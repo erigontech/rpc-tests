@@ -208,7 +208,7 @@ When a process named `-n` (default: the value of `-D`) runs on the same machine,
 `/proc/<pid>` every second during each repetition, with any pattern. The console prints one more line:
 
 ```
-      node cpu=441.2s (73.3%) rss max=32.80GiB (+137MiB) write syscalls=693079 (1151/s)
+      node cpu=441.2s (73.3%) rss max=32.80GiB (+137MiB) anon max=9.70GiB file max=23.10GiB write syscalls=693079 (1151/s)
 ```
 
 and the JSON report has a `node` object in each repetition, next to `latenciesOk`:
@@ -217,14 +217,21 @@ and the JSON report has a `node` object in each repetition, next to `latenciesOk
 "node": {
   "process": "erigon", "pid": 622063, "seconds": 601.9, "cpuSeconds": 441.2,
   "rssStartBytes": 34938818560, "rssEndBytes": 35082473472, "rssMaxBytes": 35218075648,
+  "rssAnonStartBytes": 10200547328, "rssAnonEndBytes": 10307919872, "rssAnonMaxBytes": 10415292416,
+  "rssFileMaxBytes": 24803434496, "rssShmemMaxBytes": 0,
   "writeSyscalls": 693079, "samplesFile": "20261114_mainnet_erigon_eth_subscribe_10_600_1.proc.csv"
 }
 ```
 
 `cpuSeconds` is user + system CPU time (`stat`), the RSS values come from `VmRSS` (`status`) and
-`writeSyscalls` from `syscw` (`io`), all for the whole process. `samplesFile` is the series of the
-samples (`ms,cpuTicks,rssBytes,writeSyscalls`), written next to the Vegeta binary file. `io` is readable
-only by the owner of the process (or root): for a node run by another user, e.g. a service run by root,
+`writeSyscalls` from `syscw` (`io`), all for the whole process. The RSS is the sum of three parts:
+`rssAnon...` (`RssAnon`), the memory of the process itself such as heap and stacks, `rssFile...`
+(`RssFile`), the resident pages of mapped files such as an MDBX database, and `rssShmem...`
+(`RssShmem`), shared memory. The kernel can drop the clean file pages when it needs memory, so compare
+nodes that map their database with nodes that do not on `rssAnonMaxBytes`. Each max is taken on its own:
+the max of the parts can be of different samples and add up to more than `rssMaxBytes`. `samplesFile` is
+the series of the samples (`ms,cpuTicks,rssBytes,writeSyscalls,rssAnonBytes,rssFileBytes,rssShmemBytes`), written
+next to the Vegeta binary file. `io` is readable only by the owner of the process (or root): for a node run by another user, e.g. a service run by root,
 the line and the `node` object have no write syscalls and the `writeSyscalls` column of the series is
 empty. When the process is not found or its `stat` and `status` cannot be read (another host), nothing
 is printed and there is no `node` object. The CSV report does not change.

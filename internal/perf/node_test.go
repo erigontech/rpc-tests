@@ -12,6 +12,7 @@ import (
 )
 
 // writeFakeProc writes the /proc files of pid under procDir: comm, stat with utime+stime = cpuTicks, VmRSS and syscw.
+// Half of the RSS is anonymous, a quarter mapped files and a quarter shared memory.
 func writeFakeProc(t *testing.T, procDir string, pid int, comm string, cpuTicks, rssKB, syscw uint64) {
 	t.Helper()
 	dir := filepath.Join(procDir, strconv.Itoa(pid))
@@ -22,10 +23,12 @@ func writeFakeProc(t *testing.T, procDir string, pid int, comm string, cpuTicks,
 	stat := strconv.Itoa(pid) + " (" + comm + ") S 1 2 3 4 5 6 7 8 9 10 " +
 		strconv.FormatUint(cpuTicks-1, 10) + " 1 0 0 20 0 30 0 100\n"
 	files := map[string]string{
-		"comm":   comm + "\n",
-		"stat":   stat,
-		"status": "Name:\t" + comm + "\nVmPeak:\t 9999 kB\nVmRSS:\t " + strconv.FormatUint(rssKB, 10) + " kB\nThreads:\t30\n",
-		"io":     "rchar: 1\nwchar: 2\nsyscr: 3\nsyscw: " + strconv.FormatUint(syscw, 10) + "\nread_bytes: 0\n",
+		"comm": comm + "\n",
+		"stat": stat,
+		"status": "Name:\t" + comm + "\nVmPeak:\t 9999 kB\nVmRSS:\t " + strconv.FormatUint(rssKB, 10) +
+			" kB\nRssAnon:\t " + strconv.FormatUint(rssKB/2, 10) + " kB\nRssFile:\t " + strconv.FormatUint(rssKB/4, 10) +
+			" kB\nRssShmem:\t " + strconv.FormatUint(rssKB/4, 10) + " kB\nThreads:\t30\n",
+		"io": "rchar: 1\nwchar: 2\nsyscr: 3\nsyscw: " + strconv.FormatUint(syscw, 10) + "\nread_bytes: 0\n",
 	}
 	for name, content := range files {
 		if err := os.WriteFile(filepath.Join(dir, name), []byte(content), 0o644); err != nil {
@@ -47,6 +50,9 @@ func TestReadProcSample(t *testing.T) {
 	}
 	if s.rssBytes != 1024*1024 {
 		t.Errorf("rssBytes = %d, want %d", s.rssBytes, 1024*1024)
+	}
+	if s.rssAnonBytes != 512*1024 || s.rssFileBytes != 256*1024 || s.rssShmemBytes != 256*1024 {
+		t.Errorf("anon, file, shmem = %d, %d, %d, want 512, 256 and 256 KiB", s.rssAnonBytes, s.rssFileBytes, s.rssShmemBytes)
 	}
 	if s.writeSyscalls != 77 {
 		t.Errorf("writeSyscalls = %d, want 77", s.writeSyscalls)
@@ -115,7 +121,7 @@ func TestNodeSamplerWithoutIOReportsCPUAndRSSOnly(t *testing.T) {
 		t.Fatal(err)
 	}
 	lines := strings.Split(strings.TrimSpace(string(series)), "\n")
-	if !strings.HasSuffix(lines[len(lines)-1], ",1200,4194304,") {
+	if !strings.HasSuffix(lines[len(lines)-1], ",1200,4194304,,2097152,1048576,1048576") {
 		t.Errorf("last sample = %q, want an empty writeSyscalls", lines[len(lines)-1])
 	}
 }
@@ -140,23 +146,28 @@ func TestFindPIDTakesTheOldestProcessWithThatName(t *testing.T) {
 func TestSummarizeNodeSamples(t *testing.T) {
 	start := time.Unix(1000, 0)
 	samples := []procSample{
-		{at: start, cpuTicks: 1000, rssBytes: 500, writeSyscalls: 10, hasIO: true},
-		{at: start.Add(time.Second), cpuTicks: 1100, rssBytes: 900, writeSyscalls: 40, hasIO: true},
-		{at: start.Add(2 * time.Second), cpuTicks: 1150, rssBytes: 700, writeSyscalls: 70, hasIO: true},
+		{at: start, cpuTicks: 1000, rssBytes: 500, rssAnonBytes: 300, rssFileBytes: 200, writeSyscalls: 10, hasIO: true},
+		{at: start.Add(time.Second), cpuTicks: 1100, rssBytes: 900, rssAnonBytes: 350, rssFileBytes: 540, rssShmemBytes: 10, writeSyscalls: 40, hasIO: true},
+		{at: start.Add(2 * time.Second), cpuTicks: 1150, rssBytes: 700, rssAnonBytes: 400, rssFileBytes: 295, rssShmemBytes: 5, writeSyscalls: 70, hasIO: true},
 	}
 
 	node := summarizeNode("erigon", 7, samples, "x.proc.csv")
 
 	want := NodeInfo{
-		Process:       "erigon",
-		PID:           7,
-		Seconds:       2,
-		CPUSeconds:    1.5,
-		RSSStartBytes: 500,
-		RSSEndBytes:   700,
-		RSSMaxBytes:   900,
-		WriteSyscalls: uint64Ptr(60),
-		SamplesFile:   "x.proc.csv",
+		Process:           "erigon",
+		PID:               7,
+		Seconds:           2,
+		CPUSeconds:        1.5,
+		RSSStartBytes:     500,
+		RSSEndBytes:       700,
+		RSSMaxBytes:       900,
+		RSSAnonStartBytes: 300,
+		RSSAnonEndBytes:   400,
+		RSSAnonMaxBytes:   400,
+		RSSFileMaxBytes:   540,
+		RSSShmemMaxBytes:  10,
+		WriteSyscalls:     uint64Ptr(60),
+		SamplesFile:       "x.proc.csv",
 	}
 	if !reflect.DeepEqual(*node, want) {
 		t.Errorf("summarizeNode = %+v, want %+v", *node, want)
@@ -186,10 +197,10 @@ func TestNodeSamplerWritesTheSeriesAndTheSummary(t *testing.T) {
 		t.Fatal(err)
 	}
 	lines := strings.Split(strings.TrimSpace(string(data)), "\n")
-	if len(lines) != 3 || lines[0] != "ms,cpuTicks,rssBytes,writeSyscalls" {
+	if len(lines) != 3 || lines[0] != "ms,cpuTicks,rssBytes,writeSyscalls,rssAnonBytes,rssFileBytes,rssShmemBytes" {
 		t.Fatalf("series = %q, want a header and the first and last sample", lines)
 	}
-	if !strings.HasSuffix(lines[2], ",1200,4194304,25") {
+	if !strings.HasSuffix(lines[2], ",1200,4194304,25,2097152,1048576,1048576") {
 		t.Errorf("last sample = %q", lines[2])
 	}
 }
@@ -201,9 +212,9 @@ func TestNodeSamplerOfAMissingProcess(t *testing.T) {
 }
 
 func TestFormatNode(t *testing.T) {
-	node := &NodeInfo{Seconds: 2, CPUSeconds: 1.5, RSSStartBytes: 3 << 30, RSSEndBytes: 3<<30 - 5<<20, RSSMaxBytes: 7 << 29, WriteSyscalls: uint64Ptr(2001)}
+	node := &NodeInfo{Seconds: 2, CPUSeconds: 1.5, RSSStartBytes: 3 << 30, RSSEndBytes: 3<<30 - 5<<20, RSSMaxBytes: 7 << 29, RSSAnonMaxBytes: 5 << 28, RSSFileMaxBytes: 9 << 28, WriteSyscalls: uint64Ptr(2001)}
 
-	want := "      node cpu=1.5s (75.0%) rss max=3.50GiB (-5MiB) write syscalls=2001 (1000/s)"
+	want := "      node cpu=1.5s (75.0%) rss max=3.50GiB (-5MiB) anon max=1.25GiB file max=2.25GiB write syscalls=2001 (1000/s)"
 	if got := formatNode(node); got != want {
 		t.Errorf("formatNode =\n%q, want\n%q", got, want)
 	}
