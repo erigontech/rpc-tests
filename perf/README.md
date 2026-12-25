@@ -304,7 +304,7 @@ Each notification is one result:
     over HTTP on the `-d` address (port 8545 by default) after the test, and that it did not receive; for a
     `transactionReceipts` subscription, a block with transactions whose receipts it did not receive;
   - `wrong receipt count`: the receipts received for a block are not as many as its transactions
-    (`eth_getBlockTransactionCountByNumber` over HTTP after the test);
+    (`eth_getBlockByNumber` over HTTP after the test); after a reorg only the canonical block is checked;
   - `more than one notification per block`: the receipts of a block sent in several lists instead of
     one (receipts sent one object per notification are merged instead, see `per receipt` above);
   - `duplicate notification`: the same event received twice on one subscription;

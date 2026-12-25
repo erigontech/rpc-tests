@@ -228,13 +228,17 @@ func (n *wsNode) serveHTTP(t *testing.T, w http.ResponseWriter, r *http.Request)
 			return
 		}
 	}
-	if req.Method == "eth_getBlockTransactionCountByNumber" {
+	if req.Method == "eth_getBlockByNumber" {
 		var number string
 		json.Unmarshal(req.Params[0], &number) //nolint:errcheck
 		result := "null"
 		for _, h := range n.heads {
 			if fmt.Sprintf("0x%x", h.number) == number {
-				result = fmt.Sprintf(`"0x%x"`, h.txs)
+				txs := make([]string, h.txs)
+				for i := range txs {
+					txs[i] = fmt.Sprintf(`"0x%064x"`, i)
+				}
+				result = fmt.Sprintf(`{"number":"0x%x","hash":%q,"transactions":[%s]}`, h.number, h.hash, strings.Join(txs, ","))
 			}
 		}
 		fmt.Fprintf(w, `{"jsonrpc":"2.0","id":1,"result":%s}`, result)
@@ -428,7 +432,12 @@ func TestRunSubscriptionsDescribesEachHashOfABlockWithTheWrongReceiptCount(t *te
 	other := hs[1]
 	other.hash, other.txs = fmt.Sprintf("0x%064x", 999), 3 // a second block 101, as after a reorg
 	hs[1].txs = 2
-	node := &wsNode{conns: 1, lines: 2, heads: []fakeHead{hs[0], hs[1], other, hs[2]}}
+	node := &wsNode{conns: 1, lines: 2, heads: []fakeHead{hs[0], hs[1], other, hs[2]}, receipts: func(_ int, h fakeHead) [][]int {
+		if h.hash == other.hash {
+			return [][]int{{0}}
+		}
+		return [][]int{make([]int, h.txs)}
+	}}
 	addr := startWSNode(t, node)
 
 	_, results, err := runSubscriptions(context.Background(), "ws://"+addr, "http://"+addr, [][]byte{[]byte(newHeadsRequest), []byte(receiptsRequest)}, 1, time.Second, filepath.Join(t.TempDir(), "run.bin"))
@@ -438,7 +447,7 @@ func TestRunSubscriptionsDescribesEachHashOfABlockWithTheWrongReceiptCount(t *te
 	want := []string{
 		`^      block 101: wrong receipt count x1; 3 transactions$`,
 		`^        hash ` + hs[1].hash + ` first [+-]\d+\.\d{3}s, newHeads 1 of 1, receipts \[2\]$`,
-		`^        hash ` + other.hash + ` first [+-]\d+\.\d{3}s, newHeads 1 of 1, receipts \[3\]$`,
+		`^        hash ` + other.hash + ` first [+-]\d+\.\d{3}s, newHeads 1 of 1, receipts \[1\]$`,
 	}
 	if len(results.blocks) != len(want) {
 		t.Fatalf("block lines %q: want the block and its 2 hashes", results.blocks)
@@ -680,7 +689,7 @@ func TestRunSubscriptionsKeepsTheMeasuresWhenTheNodeFailsTheLogsCheck(t *testing
 func TestRunSubscriptionsKeepsTheMeasuresWhenTheNodeFailsTheReceiptsCheck(t *testing.T) {
 	hs := headsWithTxs(3, 2)
 	node := &wsNode{conns: 1, heads: hs, failHTTP: func(method string, number uint64) bool {
-		return method == "eth_getBlockTransactionCountByNumber" && number == hs[2].number
+		return method == "eth_getBlockByNumber" && number == hs[2].number
 	}}
 	addr := startWSNode(t, node)
 
@@ -920,6 +929,45 @@ func TestRunSubscriptionsCountsMissingAndIncompleteReceipts(t *testing.T) {
 	row := results.apis["transactionReceipts latency"]
 	if row == nil || fmt.Sprint(row.errors) != fmt.Sprint(map[string]int{errMissing: 1, errReceiptCount: 1}) {
 		t.Errorf("row %+v: want block 0 missing on connection 1 and block 1 incomplete on connection 0", row)
+	}
+}
+
+func TestRunSubscriptionsChecksTheReceiptsOfTheCanonicalBlockAfterAReorg(t *testing.T) {
+	orphan := headsWithTxs(1, 2)[0]
+	canonical := orphan
+	canonical.hash, canonical.txs = fmt.Sprintf("0x%064x", 999), 3
+	for name, tc := range map[string]struct {
+		received int // the receipts received for the canonical block
+		delay    time.Duration
+		want     map[string]int
+	}{
+		"complete":                {received: 3, want: map[string]int{}},
+		"incomplete":              {received: 1, want: map[string]int{errReceiptCount: 1}},
+		"missing":                 {received: 0, want: map[string]int{errMissing: 1}},
+		"notified after the test": {received: 3, delay: 700 * time.Millisecond, want: map[string]int{}},
+	} {
+		t.Run(name, func(t *testing.T) {
+			t.Parallel()
+			node := &wsNode{conns: 1, heads: []fakeHead{orphan, canonical}, delay: func(int) time.Duration { return tc.delay }, receipts: func(_ int, h fakeHead) [][]int {
+				if h.hash == orphan.hash {
+					return [][]int{{0, 1}}
+				}
+				if tc.received == 0 {
+					return nil
+				}
+				return [][]int{make([]int, tc.received)}
+			}}
+			addr := startWSNode(t, node)
+
+			_, results, err := runSubscriptions(context.Background(), "ws://"+addr, "http://"+addr, [][]byte{[]byte(receiptsRequest)}, 1, time.Second, filepath.Join(t.TempDir(), "run.bin"))
+			if err != nil {
+				t.Fatalf("runSubscriptions: %v", err)
+			}
+			row := results.apis["transactionReceipts latency"]
+			if row == nil || fmt.Sprint(row.errors) != fmt.Sprint(tc.want) {
+				t.Errorf("row %+v: want errors %v", row, tc.want)
+			}
+		})
 	}
 }
 
