@@ -34,7 +34,7 @@ const (
 	errReceiptCount = "wrong receipt count"
 	// The node did not answer the HTTP request that gives what a subscription must receive.
 	errLogsUnchecked     = "not checked: eth_getLogs failed"
-	errReceiptsUnchecked = "not checked: eth_getBlockTransactionCountByNumber failed"
+	errReceiptsUnchecked = "not checked: eth_getBlockByNumber failed"
 
 	// notificationDrain is how long the notifications of a block first seen before the end of a test are
 	// still awaited, so that a slow subscription is not counted as missing.
@@ -577,7 +577,7 @@ func measure(ctx context.Context, conns []connection, lines []subscriptionLine, 
 	if err != nil {
 		log.Printf("Warning: logs not checked from the failed request on: %v", err)
 	}
-	txCounts, err := expectedTxCounts(ctx, httpURL, lines, lo, hi)
+	blocks, err := canonicalBlocks(ctx, httpURL, lines, lo, hi)
 	if ctx.Err() != nil {
 		return nil, attackResults{}, ctx.Err()
 	}
@@ -635,7 +635,7 @@ func measure(ctx context.Context, conns []connection, lines []subscriptionLine, 
 		class = conn.class
 		seen := map[int]map[string]bool{}    // by subscription, the events received
 		numbers := map[int]map[uint64]bool{} // by subscription, the block numbers received
-		receipts := map[int]map[uint64]int{} // by subscription and block number, the receipts received
+		receipts := map[int]map[string]int{} // by subscription and block hash, the receipts received
 		heads := map[string]time.Time{}      // by block hash, the arrival of the head on this connection
 		for _, n := range conn.notes {
 			if lines[n.sub%len(lines)].typ == subNewHeads {
@@ -649,7 +649,7 @@ func measure(ctx context.Context, conns []connection, lines []subscriptionLine, 
 				continue
 			}
 			if seen[n.sub] == nil {
-				seen[n.sub], numbers[n.sub], receipts[n.sub] = map[string]bool{}, map[uint64]bool{}, map[uint64]int{}
+				seen[n.sub], numbers[n.sub], receipts[n.sub] = map[string]bool{}, map[uint64]bool{}, map[string]int{}
 			}
 			if n.timestamp.IsZero() {
 				n.timestamp = headStamp[n.blockHash]
@@ -658,7 +658,7 @@ func measure(ctx context.Context, conns []connection, lines []subscriptionLine, 
 			if !n.timestamp.IsZero() {
 				r.Latency = n.arrival.Sub(n.timestamp)
 			}
-			receipts[n.sub][n.number] += n.receipts
+			receipts[n.sub][n.blockHash] += n.receipts
 			switch {
 			case seen[n.sub][n.key] && n.receipts > 0:
 				r.Code, r.Error = 0, errGranularity
@@ -705,17 +705,20 @@ func measure(ctx context.Context, conns []connection, lines []subscriptionLine, 
 				add(sub, &vegeta.Result{Error: errClosed})
 			}
 			for number := lo; number <= hi; number++ {
-				count, counted := txCounts[number]
+				block, read := blocks[number]
+				first, notified := blockFirst[block.hash]
 				switch {
 				case line.typ == subNewHeads && !numbers[sub][number]:
 					fail(sub, number, errMissing)
 				case line.typ != subReceipts:
-				case !counted:
+				case !read:
 					add(sub, &vegeta.Result{Error: errReceiptsUnchecked})
-				case count == 0:
-				case !numbers[sub][number]:
+				case block.txs == 0:
+				case notified && (first.Before(start) || first.After(end)):
+					// Only another block of this number, removed by a reorg, was first notified during the test.
+				case receipts[sub][block.hash] == 0:
 					fail(sub, number, errMissing)
-				case receipts[sub][number] != count:
+				case receipts[sub][block.hash] != block.txs:
 					fail(sub, number, errReceiptCount)
 				}
 				keys, checked := expected[j][number]
@@ -731,7 +734,7 @@ func measure(ctx context.Context, conns []connection, lines []subscriptionLine, 
 		}
 	}
 	metrics.Close()
-	results.blocks = describeBlocks(conns, lines, start, blockErrors, txCounts)
+	results.blocks = describeBlocks(conns, lines, start, blockErrors, blocks)
 	return &metrics, results, nil
 }
 
@@ -739,7 +742,7 @@ func measure(ctx context.Context, conns []connection, lines []subscriptionLine, 
 // notified at that number: its first arrival from start, the newHeads subscriptions that received it,
 // and the receipt counts and logs notified for it. They tell a reorg, a late block or a block without logs
 // apart from a fault of the node.
-func describeBlocks(conns []connection, lines []subscriptionLine, start time.Time, blockErrors map[uint64]map[string]int, txCounts map[uint64]int) []string {
+func describeBlocks(conns []connection, lines []subscriptionLine, start time.Time, blockErrors map[uint64]map[string]int, blocks map[uint64]canonicalBlock) []string {
 	if len(blockErrors) == 0 {
 		return nil
 	}
@@ -790,8 +793,8 @@ func describeBlocks(conns []connection, lines []subscriptionLine, start time.Tim
 			errs = append(errs, fmt.Sprintf("%s x%d", err, blockErrors[number][err]))
 		}
 		line := fmt.Sprintf("      block %d: %s", number, strings.Join(errs, ", "))
-		if count, ok := txCounts[number]; ok {
-			line += fmt.Sprintf("; %d transactions", count)
+		if block, ok := blocks[number]; ok {
+			line += fmt.Sprintf("; %d transactions", block.txs)
 		}
 		out = append(out, line)
 		hashes := byNumber[number]
@@ -845,26 +848,33 @@ func expectedLogs(ctx context.Context, url string, lines []subscriptionLine, lo,
 	return expected, nil
 }
 
-// expectedTxCounts reads over HTTP the number of transactions of each block from lo to hi, the receipts a
-// transactionReceipts subscription must receive, when lines have one. Like expectedLogs it stops at the
-// first failed request: a block that is not in the map was not checked.
-func expectedTxCounts(ctx context.Context, url string, lines []subscriptionLine, lo, hi uint64) (map[uint64]int, error) {
-	counts := map[uint64]int{}
+type canonicalBlock struct {
+	hash string
+	txs  int
+}
+
+// canonicalBlocks reads over HTTP the canonical block of each number from lo to hi, whose transactions are
+// the receipts a transactionReceipts subscription must receive, when lines have one. Like expectedLogs it
+// stops at the first failed request: a block that is not in the map was not checked.
+func canonicalBlocks(ctx context.Context, url string, lines []subscriptionLine, lo, hi uint64) (map[uint64]canonicalBlock, error) {
+	blocks := map[uint64]canonicalBlock{}
 	if !slices.ContainsFunc(lines, func(l subscriptionLine) bool { return l.typ == subReceipts }) {
-		return counts, nil
+		return blocks, nil
 	}
 	for number := lo; number <= hi && lo <= hi; number++ {
-		var count string
-		if err := httpCall(ctx, url, "eth_getBlockTransactionCountByNumber", []any{fmt.Sprintf("0x%x", number)}, &count); err != nil {
-			return counts, fmt.Errorf("block 0x%x: %w", number, err)
+		var block struct {
+			Hash         string   `json:"hash"`
+			Transactions []string `json:"transactions"`
 		}
-		n, err := parseHex(count)
-		if err != nil {
-			return counts, fmt.Errorf("eth_getBlockTransactionCountByNumber 0x%x: %w", number, err)
+		if err := httpCall(ctx, url, "eth_getBlockByNumber", []any{fmt.Sprintf("0x%x", number), false}, &block); err != nil {
+			return blocks, fmt.Errorf("block 0x%x: %w", number, err)
 		}
-		counts[number] = int(n)
+		if block.Hash == "" {
+			return blocks, fmt.Errorf("eth_getBlockByNumber 0x%x: no block", number)
+		}
+		blocks[number] = canonicalBlock{hash: block.Hash, txs: len(block.Transactions)}
 	}
-	return counts, nil
+	return blocks, nil
 }
 
 // httpCall posts a JSON-RPC request to url and decodes its result into result.
