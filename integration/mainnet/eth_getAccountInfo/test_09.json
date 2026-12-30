@@ -1,0 +1,26 @@
+[
+    {
+        "test": {
+            "reference": "",
+            "description": "account with an EIP-7702 delegation"
+        },
+        "request": {
+            "jsonrpc": "2.0",
+            "method": "eth_getAccountInfo",
+            "params": [
+                "0xc10f53363101dba2b0332d1c44cecc3d0d741f95",
+                "0x15ef3c1"
+            ],
+            "id": 1
+        },
+        "response": {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "result": {
+                "balance": "0x0",
+                "nonce": "0x34",
+                "code": "0xef0100c114047bc1d01daf82601da712e68cf63f8b90d8"
+            }
+        }
+    }
+]

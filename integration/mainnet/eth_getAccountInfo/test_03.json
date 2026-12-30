@@ -1,0 +1,26 @@
+[
+    {
+        "test": {
+            "reference": "",
+            "description": "contract before it is deployed"
+        },
+        "request": {
+            "jsonrpc": "2.0",
+            "method": "eth_getAccountInfo",
+            "params": [
+                "0xBB9bc244D798123fDe783fCc1C72d3Bb8C189413",
+                "0x15CD13"
+            ],
+            "id": 1
+        },
+        "response": {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "result": {
+                "balance": "0x0",
+                "nonce": "0x0",
+                "code": "0x"
+            }
+        }
+    }
+]

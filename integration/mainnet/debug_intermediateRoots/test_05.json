@@ -1,0 +1,24 @@
+[
+    {
+        "test": {
+            "reference": "",
+            "description": "genesis block"
+        },
+        "request": {
+            "jsonrpc": "2.0",
+            "method": "debug_intermediateRoots",
+            "params": [
+                "0xd4e56740f876aef8c010b86a40d5f56745a118d0906a34e69aec8c0db1cb8fa3"
+            ],
+            "id": 1
+        },
+        "response": {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "error": {
+                "code": -32000,
+                "message": "genesis is not traceable"
+            }
+        }
+    }
+]

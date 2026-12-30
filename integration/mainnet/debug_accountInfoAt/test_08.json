@@ -1,0 +1,27 @@
+[
+    {
+        "test": {
+            "reference": "",
+            "description": "last transaction of the block"
+        },
+        "request": {
+            "jsonrpc": "2.0",
+            "method": "debug_accountInfoAt",
+            "params": [
+                "0x8aa029ee5bd70ba4b33ac85c422476148469901f8c0a481fcc0920a36d74155d",
+                0,
+                "0xa0a01fd3b06cf83d8952ed73e2a3707582ee09df"
+            ],
+            "id": 1
+        },
+        "response": {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "result": {
+                "balance": "0x448bde5231a3532",
+                "nonce": "0x87",
+                "code": "0x"
+            }
+        }
+    }
+]

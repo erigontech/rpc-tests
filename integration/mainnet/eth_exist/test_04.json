@@ -1,0 +1,24 @@
+[
+    {
+        "test": {
+            "reference": "",
+            "description": "contract, block given by hash"
+        },
+        "request": {
+            "jsonrpc": "2.0",
+            "method": "eth_exist",
+            "params": [
+                "0xBB9bc244D798123fDe783fCc1C72d3Bb8C189413",
+                {
+                    "blockHash": "0x17fea357e1a1a514b45d45db586c272a7415f8eb8aeb4aa1dcaf87e56f34ca59"
+                }
+            ],
+            "id": 1
+        },
+        "response": {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "result": true
+        }
+    }
+]

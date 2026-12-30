@@ -1,0 +1,26 @@
+[
+    {
+        "test": {
+            "reference": "",
+            "description": "block with one transaction"
+        },
+        "request": {
+            "jsonrpc": "2.0",
+            "method": "debug_intermediateRoots",
+            "params": [
+                "0x8aa029ee5bd70ba4b33ac85c422476148469901f8c0a481fcc0920a36d74155d"
+            ],
+            "id": 1
+        },
+        "response": {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "result": [
+                "0xd260e5b532cc88b70a92d1f62498a2e2481957162bd67ab3fdd0d389dd56e7f5"
+            ]
+        },
+        "metadata": {
+            "erigon.request-commitment-history": true
+        }
+    }
+]

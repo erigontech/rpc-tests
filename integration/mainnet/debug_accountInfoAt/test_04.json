@@ -1,0 +1,27 @@
+[
+    {
+        "test": {
+            "reference": "",
+            "description": "account created by the transaction"
+        },
+        "request": {
+            "jsonrpc": "2.0",
+            "method": "debug_accountInfoAt",
+            "params": [
+                "0xf0b14961ce8c2959cc2f30cf51da41ef561106d79a6afd2c4a7439f64ff24a69",
+                8,
+                "0xb50Ebd8FFD6CEeA7A3c5db6a6B531eBA035D37F7"
+            ],
+            "id": 1
+        },
+        "response": {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "result": {
+                "balance": "0xffcb9e57d4000",
+                "nonce": "0x0",
+                "code": "0x"
+            }
+        }
+    }
+]

@@ -1,0 +1,30 @@
+[
+    {
+        "test": {
+            "reference": "",
+            "description": "code override that removes the logs"
+        },
+        "request": {
+            "jsonrpc": "2.0",
+            "method": "overlay_getLogs",
+            "params": [
+                {
+                    "fromBlock": "0x5B8D85",
+                    "toBlock": "0x5B8D85",
+                    "address": "0x2a0c0dbecc7e4d658f48e01e3fa353f44050c208"
+                },
+                {
+                    "0x2a0c0dbecc7e4d658f48e01e3fa353f44050c208": {
+                        "code": "0x00"
+                    }
+                }
+            ],
+            "id": 1
+        },
+        "response": {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "result": []
+        }
+    }
+]

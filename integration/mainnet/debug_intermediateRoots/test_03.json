@@ -1,0 +1,27 @@
+[
+    {
+        "test": {
+            "reference": "",
+            "description": "block with one transaction, with a trace config"
+        },
+        "request": {
+            "jsonrpc": "2.0",
+            "method": "debug_intermediateRoots",
+            "params": [
+                "0x2aa52554fa719149b8ae8e82a2aa5c3b149e3e0b4d0a2a0ea67e30b8369f8643",
+                {}
+            ],
+            "id": 1
+        },
+        "response": {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "result": [
+                "0x32ce46d5416438ab51d4efe4052fe6889015f158f0fb16ca3fd5b5e3d39aea7a"
+            ]
+        },
+        "metadata": {
+            "erigon.request-commitment-history": true
+        }
+    }
+]

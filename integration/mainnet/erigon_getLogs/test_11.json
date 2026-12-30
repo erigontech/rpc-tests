@@ -1,0 +1,27 @@
+[
+    {
+        "test": {
+            "reference": "",
+            "description": "block hash together with a block range"
+        },
+        "request": {
+            "jsonrpc": "2.0",
+            "method": "erigon_getLogs",
+            "params": [
+                {
+                    "blockHash": "0x0621386f998fd3cfd761657ff81d72b1e465b314971febc088cf607037232938",
+                    "fromBlock": "0x1"
+                }
+            ],
+            "id": 1
+        },
+        "response": {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "error": {
+                "code": -32602,
+                "message": "invalid argument 0: cannot specify both BlockHash and FromBlock/ToBlock, choose one or the other"
+            }
+        }
+    }
+]

@@ -1,0 +1,25 @@
+[
+    {
+        "test": {
+            "reference": "",
+            "description": "the constructor reverts"
+        },
+        "request": {
+            "jsonrpc": "2.0",
+            "method": "overlay_callConstructor",
+            "params": [
+                "0xdAC17F958D2ee523a2206206994597C13D831ec7",
+                "0x60006000fd"
+            ],
+            "id": 1
+        },
+        "response": {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "error": {
+                "code": -32000,
+                "message": "execution reverted"
+            }
+        }
+    }
+]

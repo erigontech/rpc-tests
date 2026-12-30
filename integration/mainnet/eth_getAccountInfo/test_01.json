@@ -1,0 +1,26 @@
+[
+    {
+        "test": {
+            "reference": "",
+            "description": "account without code"
+        },
+        "request": {
+            "jsonrpc": "2.0",
+            "method": "eth_getAccountInfo",
+            "params": [
+                "0x52bc44d5378309EE2abF1539BF71dE1b7d7bE3b5",
+                "0xFA0A5"
+            ],
+            "id": 1
+        },
+        "response": {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "result": {
+                "balance": "0x5b63746eeae8103e80",
+                "nonce": "0x2dc5f",
+                "code": "0x"
+            }
+        }
+    }
+]

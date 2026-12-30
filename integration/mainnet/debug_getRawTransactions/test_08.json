@@ -1,0 +1,21 @@
+[
+    {
+        "test": {
+            "reference": "",
+            "description": "block after the head"
+        },
+        "request": {
+            "jsonrpc": "2.0",
+            "method": "debug_getRawTransactions",
+            "params": [
+                "0x99999999999999"
+            ],
+            "id": 1
+        },
+        "response": {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "result": null
+        }
+    }
+]

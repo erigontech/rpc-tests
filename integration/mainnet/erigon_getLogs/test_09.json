@@ -1,0 +1,24 @@
+[
+    {
+        "test": {
+            "reference": "",
+            "description": "earliest block"
+        },
+        "request": {
+            "jsonrpc": "2.0",
+            "method": "erigon_getLogs",
+            "params": [
+                {
+                    "fromBlock": "earliest",
+                    "toBlock": "earliest"
+                }
+            ],
+            "id": 1
+        },
+        "response": {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "result": []
+        }
+    }
+]

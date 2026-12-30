@@ -1,0 +1,26 @@
+[
+    {
+        "test": {
+            "reference": "",
+            "description": "address too short"
+        },
+        "request": {
+            "jsonrpc": "2.0",
+            "method": "debug_accountInfoAt",
+            "params": [
+                "0x8aa029ee5bd70ba4b33ac85c422476148469901f8c0a481fcc0920a36d74155d",
+                0,
+                "0x1234"
+            ],
+            "id": 1
+        },
+        "response": {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "error": {
+                "code": -32602,
+                "message": "invalid argument 2: hex string has length 4, want 40 for common.Address"
+            }
+        }
+    }
+]

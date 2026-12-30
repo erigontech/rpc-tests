@@ -1,0 +1,25 @@
+[
+    {
+        "test": {
+            "reference": "",
+            "description": "block after the head"
+        },
+        "request": {
+            "jsonrpc": "2.0",
+            "method": "eth_getAccountInfo",
+            "params": [
+                "0x0000000000000000000000000000000000000000",
+                "0x99999999999999"
+            ],
+            "id": 1
+        },
+        "response": {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "error": {
+                "code": -32000,
+                "message": "block not found: 43234556422756761"
+            }
+        }
+    }
+]

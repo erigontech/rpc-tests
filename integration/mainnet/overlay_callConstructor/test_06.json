@@ -1,0 +1,24 @@
+[
+    {
+        "test": {
+            "reference": "",
+            "description": "contract created by a factory, the constructor returns the caller"
+        },
+        "request": {
+            "jsonrpc": "2.0",
+            "method": "overlay_callConstructor",
+            "params": [
+                "0xB4e16d0168e52d35CaCD2c6185b44281Ec28C9Dc",
+                "0x3360005260206000f3"
+            ],
+            "id": 1
+        },
+        "response": {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "result": {
+                "code": "0x0000000000000000000000005c69bee701ef814a2b6a3edd4b1652cb9cc5aa6f"
+            }
+        }
+    }
+]

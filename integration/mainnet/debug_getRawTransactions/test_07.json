@@ -1,0 +1,21 @@
+[
+    {
+        "test": {
+            "reference": "",
+            "description": "genesis block"
+        },
+        "request": {
+            "jsonrpc": "2.0",
+            "method": "debug_getRawTransactions",
+            "params": [
+                "earliest"
+            ],
+            "id": 1
+        },
+        "response": {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "result": []
+        }
+    }
+]

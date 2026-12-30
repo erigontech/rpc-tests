@@ -1,0 +1,34 @@
+[
+    {
+        "test": {
+            "reference": "",
+            "description": "state and stateDiff in the same override"
+        },
+        "request": {
+            "jsonrpc": "2.0",
+            "method": "overlay_getLogs",
+            "params": [
+                {
+                    "fromBlock": "0x5B8D85",
+                    "toBlock": "0x5B8D85",
+                    "address": "0x2a0c0dbecc7e4d658f48e01e3fa353f44050c208"
+                },
+                {
+                    "0x2a0c0dbecc7e4d658f48e01e3fa353f44050c208": {
+                        "state": {},
+                        "stateDiff": {}
+                    }
+                }
+            ],
+            "id": 1
+        },
+        "response": {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "error": {
+                "code": -32000,
+                "message": "block 6000005: account 0x2a0c0DBEcC7E4D658f48E01e3fA353F44050c208 has both 'state' and 'stateDiff'"
+            }
+        }
+    }
+]
