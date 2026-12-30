@@ -33,7 +33,7 @@
         "structLogs": [
           {
             "depth": 1,
-            "gas": 49979000,
+            "gas": 199979000,
             "gasCost": 3,
             "op": "PUSH4",
             "pc": 0,
@@ -41,7 +41,7 @@
           },
           {
             "depth": 1,
-            "gas": 49978997,
+            "gas": 199978997,
             "gasCost": 3,
             "op": "PUSH1",
             "pc": 5,
@@ -51,7 +51,7 @@
           },
           {
             "depth": 1,
-            "gas": 49978994,
+            "gas": 199978994,
             "gasCost": 5000,
             "op": "SSTORE",
             "pc": 7,
@@ -65,7 +65,7 @@
           },
           {
             "depth": 1,
-            "gas": 49973994,
+            "gas": 199973994,
             "gasCost": 0,
             "op": "STOP",
             "pc": 8,

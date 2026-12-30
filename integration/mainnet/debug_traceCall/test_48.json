@@ -35,8 +35,8 @@
       "result": {
         "error": "invalid opcode: REVERT",
         "from": "0x742d35cc6634c0532925a3b844bc454e4438f44e",
-        "gas": "0x2faf080",
-        "gasUsed": "0x2faf080",
+        "gas": "0xbebc200",
+        "gasUsed": "0xbebc200",
         "input": "0x",
         "to": "0xc100000000000000000000000000000000000000",
         "type": "CALL",
