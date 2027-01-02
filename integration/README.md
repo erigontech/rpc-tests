@@ -276,6 +276,15 @@ Latest batch 2/5 (50 tests)
 
 If the two nodes fail to agree on the same block number within 10 retries the run is aborted.
 
+#### Cost of a halted `vmTrace` operation
+
+When an operation halts, e.g. because it runs out of gas, its `ex` is `null` and the `trace_*`
+specification (ethereum/execution-apis#895) leaves its `cost` to the implementation: Geth
+reports 0, Erigon the required cost. When the responses of two nodes are compared, the `cost` of
+an operation with `ex: null` in both is ignored. All the other fields are compared, and so is the
+`cost` when the expected response comes from the test file. The external `json-diff` (`-j`) does
+not apply this rule.
+
 #### Inconclusive latest-block failures
 
 The batch sync check only tells that the nodes agreed *before* the batch: it cannot pin the

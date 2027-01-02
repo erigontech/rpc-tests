@@ -41,6 +41,9 @@ type Options struct {
 	SortArrays bool
 	// IgnorePatterns excludes volatile or don't-care fields from diff output.
 	IgnorePatterns []*regexp.Regexp
+	// IgnoreHaltedOpCost skips the cost of a vmTrace operation that halted in both objects:
+	// the trace_* specification leaves its value to the implementation.
+	IgnoreHaltedOpCost bool
 }
 
 // CompileIgnorePattern converts a fixture ignoreFields pattern such as
@@ -62,6 +65,19 @@ func shouldIgnore(path string, opts *Options) bool {
 		}
 	}
 	return false
+}
+
+// isHaltedOpCost reports whether key is the cost of a vmTrace operation that halted in both objects.
+func isHaltedOpCost(key string, op1, op2 map[string]any) bool {
+	return key == "cost" && isHaltedOp(op1) && isHaltedOp(op2)
+}
+
+// isHaltedOp reports whether obj is a vmTrace operation with a cost and without effects.
+func isHaltedOp(obj map[string]any) bool {
+	_, hasPc := obj["pc"]
+	_, hasCost := obj["cost"]
+	ex, hasEx := obj["ex"]
+	return hasPc && hasCost && hasEx && ex == nil
 }
 
 // DiffJSON computes the difference between two JSON objects
@@ -210,6 +226,9 @@ func diffMaps(obj1, obj2 any, path string, result map[string]any, opts *Options)
 	}
 
 	for _, key := range keys {
+		if opts.IgnoreHaltedOpCost && isHaltedOpCost(key, m1, m2) {
+			continue
+		}
 		v1, exists1 := m1[key]
 		v2, exists2 := m2[key]
 
@@ -332,6 +351,9 @@ func collectMapDiffs(obj1, obj2 any, path string, diffs *[]Diff, opts *Options) 
 	sort.Strings(keys)
 
 	for _, key := range keys {
+		if opts.IgnoreHaltedOpCost && isHaltedOpCost(key, m1, m2) {
+			continue
+		}
 		v1, exists1 := m1[key]
 		v2, exists2 := m2[key]
 
