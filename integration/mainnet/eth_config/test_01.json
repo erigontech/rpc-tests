@@ -1,0 +1,21 @@
+[
+    {
+        "test": {
+            "reference": "",
+            "description": "fork configuration at the current head"
+        },
+        "request": {
+            "jsonrpc": "2.0",
+            "method": "eth_config",
+            "params": [],
+            "id": 1
+        },
+        "response": {
+            "jsonrpc": "2.0",
+            "id": 1
+        },
+        "metadata": {
+            "latest": true
+        }
+    }
+]
