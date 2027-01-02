@@ -351,3 +351,35 @@ func TestPrintResult_OrderedOutput(t *testing.T) {
 		t.Errorf("SuccessTests: got %d, want %d", stats.SuccessTests, numTests)
 	}
 }
+
+// A not comparable test is reported as such, also with --display-only-fail, without counting
+// as passed or failed.
+func TestPrintResult_NotComparable(t *testing.T) {
+	cfg := config.NewConfig()
+	cfg.ExitOnFail = true
+	cfg.DisplayOnlyFail = true
+	cfg.VerboseLevel = 1
+
+	var buf bytes.Buffer
+	w := bufio.NewWriter(&buf)
+	stats := &Stats{}
+	var entries []reportEntry
+	var mu sync.Mutex
+
+	r := testdata.TestResult{
+		Outcome: testdata.TestOutcome{NotComparable: "reference limit"},
+		Test:    &testdata.TestDescriptor{Name: "trace_call/test_01.json", Number: 1, TransportType: "http"},
+	}
+	printResult(w, &r, stats, cfg, func() { t.Error("the run must go on") }, &entries, &mu)
+	w.Flush()
+
+	if want := "not comparable: reference limit"; !strings.Contains(buf.String(), want) {
+		t.Errorf("expected %q in output, got:\n%s", want, buf.String())
+	}
+	if stats.NotComparableTests != 1 || stats.ExecutedTests != 1 || stats.SuccessTests != 0 || stats.FailedTests != 0 {
+		t.Errorf("stats: got %+v", stats)
+	}
+	if len(entries) != 1 || entries[0].Result != "NOT_COMPARABLE" || entries[0].ErrorMessage != "reference limit" {
+		t.Errorf("report entries: got %+v", entries)
+	}
+}

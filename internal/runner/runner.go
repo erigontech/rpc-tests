@@ -423,6 +423,22 @@ func printResult(w *bufio.Writer, result *testdata.TestResult, stats *Stats, cfg
 			})
 			reportMu.Unlock()
 		}
+	} else if reason := result.Outcome.NotComparable; reason != "" {
+		stats.AddNotComparable()
+		fmt.Fprintf(w, "not comparable: %s\n", reason)
+		printNotes(w, result.Outcome.Notes)
+		if cfg.VerboseLevel == 1 || cfg.ReportFile != "" {
+			reportMu.Lock()
+			*reportEntries = append(*reportEntries, reportEntry{
+				TestNumber:    result.Test.Number,
+				TransportType: result.Test.TransportType,
+				TestName:      result.Test.Name,
+				Result:        "NOT_COMPARABLE",
+				ErrorMessage:  reason,
+				Notes:         result.Outcome.Notes,
+			})
+			reportMu.Unlock()
+		}
 	} else {
 		stats.AddFailure()
 		errMsg := "no error"

@@ -35,6 +35,10 @@ var (
 
 const (
 	externalToolTimeout = 30 * time.Second
+
+	// referenceOutputLimit is in the error Geth answers when a trace exceeds the output limits
+	// of its tracer, which are fixed in its code. The node under test may have no such limit.
+	referenceOutputLimit = "trace output limit exceeded"
 )
 
 // ProcessResponse compares actual response against expected, handling all "don't care" cases.
@@ -119,6 +123,16 @@ func ProcessResponse(
 				return
 			}
 			outcome.Success = true
+			return
+		}
+		// Result with a reference that hit its own output limit -> nothing to compare with
+		if responseHasResult && referenceResponse != nil && hasErrorMessage(expectedError, referenceOutputLimit) {
+			err := dumpJSONs(cfg.ForceDumpJSONs, daemonFile, expRspFile, outputDir, response, expectedResponse, &outcome.Metrics)
+			if err != nil {
+				outcome.Error = err
+				return
+			}
+			outcome.NotComparable = "the reference node answered " + referenceOutputLimit
 			return
 		}
 		// Both have error and DoNotCompareError -> compare only error code, ignore message
@@ -211,6 +225,13 @@ func ProcessResponse(
 	}
 
 	outcome.Success = same
+}
+
+// hasErrorMessage reports whether the message of a JSON-RPC error object contains text.
+func hasErrorMessage(rpcError any, text string) bool {
+	errMap, _ := rpcError.(map[string]any)
+	message, _ := errMap["message"].(string)
+	return strings.Contains(message, text)
 }
 
 // compareResponses does a fast structural equality check.

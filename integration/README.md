@@ -302,6 +302,22 @@ mitigations keep this from turning into a spurious failure:
   the JSON report. Use `--latest-retries 1` to classify without retrying, or `0` to disable the
   head check.
 
+#### Tests that cannot be compared
+
+Geth stops a trace that exceeds the output limits fixed in its tracer (64 MiB or 1,000,000
+entries per transaction) and answers `trace output limit exceeded`. When the reference node
+answers this error and the node under test answers a result, there is nothing to compare with.
+The test is reported as **not comparable**: it counts as executed, not as passed or failed, it
+is not retried, and it does not change the exit code. No response file is written, unless `-o`
+is set:
+
+```
+1616. http           ::trace_replayBlockTransactions/test_36.json   not comparable: the reference node answered trace output limit exceeded
+```
+
+The summary has their number, and in the JSON report their `result` is `NOT_COMPARABLE`. Any
+other error of the reference node is still a failure.
+
 ### Run CI tests with Erigon
 
 Assuming you have `erigon` installed beside `rpc-tests`:

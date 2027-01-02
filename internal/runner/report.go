@@ -24,15 +24,16 @@ type reportEntry struct {
 }
 
 type reportSummary struct {
-	StartTime        string `json:"start_time"`
-	TimeElapsed      string `json:"time_elapsed"`
-	AvailableTests   int    `json:"available_tests"`
-	AvailableAPIs    int    `json:"available_tested_api"`
-	NumberOfLoops    int    `json:"number_of_loops"`
-	ExecutedTests    int    `json:"executed_tests"`
-	NotExecutedTests int    `json:"not_executed_tests"`
-	SuccessTests     int    `json:"success_tests"`
-	FailedTests      int    `json:"failed_tests"`
+	StartTime          string `json:"start_time"`
+	TimeElapsed        string `json:"time_elapsed"`
+	AvailableTests     int    `json:"available_tests"`
+	AvailableAPIs      int    `json:"available_tested_api"`
+	NumberOfLoops      int    `json:"number_of_loops"`
+	ExecutedTests      int    `json:"executed_tests"`
+	NotExecutedTests   int    `json:"not_executed_tests"`
+	SuccessTests       int    `json:"success_tests"`
+	FailedTests        int    `json:"failed_tests"`
+	NotComparableTests int    `json:"not_comparable_tests"`
 }
 
 type testReport struct {
@@ -121,15 +122,16 @@ func generateCSVReport(filename string, entries []reportEntry) error {
 func generateReport(filename string, startTime time.Time, elapsed time.Duration, s *Stats, totalTests, totalAPIs, loopNumber int, entries []reportEntry) error {
 	report := testReport{
 		Summary: reportSummary{
-			StartTime:        startTime.Format(time.RFC3339),
-			TimeElapsed:      elapsed.String(),
-			AvailableTests:   totalTests,
-			AvailableAPIs:    totalAPIs,
-			NumberOfLoops:    loopNumber,
-			ExecutedTests:    s.ExecutedTests,
-			NotExecutedTests: s.SkippedTests,
-			SuccessTests:     s.SuccessTests,
-			FailedTests:      s.FailedTests,
+			StartTime:          startTime.Format(time.RFC3339),
+			TimeElapsed:        elapsed.String(),
+			AvailableTests:     totalTests,
+			AvailableAPIs:      totalAPIs,
+			NumberOfLoops:      loopNumber,
+			ExecutedTests:      s.ExecutedTests,
+			NotExecutedTests:   s.SkippedTests,
+			SuccessTests:       s.SuccessTests,
+			FailedTests:        s.FailedTests,
+			NotComparableTests: s.NotComparableTests,
 		},
 		TestResults: entries,
 	}

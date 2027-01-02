@@ -111,10 +111,11 @@ func TestGenerateReport(t *testing.T) {
 	path := filepath.Join(t.TempDir(), "test_report.json")
 	start := time.Date(2026, 9, 11, 10, 30, 0, 0, time.UTC)
 	stats := &Stats{
-		SuccessTests:  7,
-		FailedTests:   2,
-		ExecutedTests: 9,
-		SkippedTests:  3,
+		SuccessTests:       7,
+		FailedTests:        2,
+		NotComparableTests: 1,
+		ExecutedTests:      10,
+		SkippedTests:       3,
 	}
 
 	err := generateReport(path, start, 90*time.Second, stats, 42, 5, 2, sampleEntries())
@@ -141,8 +142,8 @@ func TestGenerateReport(t *testing.T) {
 	if summary.AvailableTests != 42 || summary.AvailableAPIs != 5 || summary.NumberOfLoops != 2 {
 		t.Errorf("suite counters: %+v", summary)
 	}
-	if summary.ExecutedTests != 9 || summary.SuccessTests != 7 ||
-		summary.FailedTests != 2 || summary.NotExecutedTests != 3 {
+	if summary.ExecutedTests != 10 || summary.SuccessTests != 7 ||
+		summary.FailedTests != 2 || summary.NotComparableTests != 1 || summary.NotExecutedTests != 3 {
 		t.Errorf("stats counters: %+v", summary)
 	}
 	if len(report.TestResults) != len(sampleEntries()) {
@@ -194,7 +195,8 @@ func TestStatsPrintSummary(t *testing.T) {
 	stats := &Stats{
 		SuccessTests:           7,
 		FailedTests:            2,
-		ExecutedTests:          9,
+		NotComparableTests:     1,
+		ExecutedTests:          10,
 		SkippedTests:           3,
 		ScheduledTests:         12,
 		TotalRoundTripTime:     1500 * time.Millisecond,
@@ -220,9 +222,10 @@ func TestStatsPrintSummary(t *testing.T) {
 		"Test suite total tests:       42",
 		"Number of skipped tests:      3",
 		"Number of selected tests:     12",
-		"Number of executed tests:     9",
+		"Number of executed tests:     10",
 		"Number of success tests:      7",
 		"Number of failed tests:       2",
+		"Number of not comparable:     1",
 	} {
 		if !strings.Contains(output, want) {
 			t.Errorf("summary is missing %q:\n%s", want, output)
