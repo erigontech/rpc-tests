@@ -1,0 +1,24 @@
+[
+    {
+        "test": {
+            "reference": "",
+            "description": "no code, which is required"
+        },
+        "request": {
+            "jsonrpc": "2.0",
+            "method": "overlay_callConstructor",
+            "params": [
+                "0xdAC17F958D2ee523a2206206994597C13D831ec7"
+            ],
+            "id": 1
+        },
+        "response": {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "error": {
+                "code": -32602,
+                "message": "missing value for required argument 1"
+            }
+        }
+    }
+]

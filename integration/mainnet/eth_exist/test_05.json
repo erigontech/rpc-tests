@@ -1,0 +1,22 @@
+[
+    {
+        "test": {
+            "reference": "",
+            "description": "account that does not exist"
+        },
+        "request": {
+            "jsonrpc": "2.0",
+            "method": "eth_exist",
+            "params": [
+                "0xfB9bc244D798123fDe783fCc1C72d3Bb8C189413",
+                "0x15CD13"
+            ],
+            "id": 1
+        },
+        "response": {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "result": false
+        }
+    }
+]

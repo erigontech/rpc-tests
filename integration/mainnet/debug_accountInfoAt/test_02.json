@@ -1,0 +1,27 @@
+[
+    {
+        "test": {
+            "reference": "",
+            "description": "transaction that changes the balance"
+        },
+        "request": {
+            "jsonrpc": "2.0",
+            "method": "debug_accountInfoAt",
+            "params": [
+                "0x0d3b10fa73bb129c6bfbd631a3b9bd4fba0d658ba2be11a3255608cc8d2d19e7",
+                2,
+                "0x6Aa36553f97d5965566697baFcfDa5d69a5BC6D7"
+            ],
+            "id": 1
+        },
+        "response": {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "result": {
+                "balance": "0xa00318644f1eb3688b",
+                "nonce": "0x12c7",
+                "code": "0x"
+            }
+        }
+    }
+]

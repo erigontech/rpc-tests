@@ -1,0 +1,57 @@
+[
+    {
+        "test": {
+            "reference": "",
+            "description": "block given by hash"
+        },
+        "request": {
+            "jsonrpc": "2.0",
+            "method": "erigon_getLogs",
+            "params": [
+                {
+                    "blockHash": "0x0621386f998fd3cfd761657ff81d72b1e465b314971febc088cf607037232938"
+                }
+            ],
+            "id": 1
+        },
+        "response": {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "result": [
+                {
+                    "address": "0x86fa049857e0209aa7d9e616f7eb3b3b78ecfdb0",
+                    "topics": [
+                        "0xa9059cbb00000000000000000000000000000000000000000000000000000000",
+                        "0x000000000000000000000000e93381fb4c4f14bda253907b18fad305d799241a",
+                        "0x00000000000000000000000048e96290dc78bcb3994ea4fa3093d539a57e8560",
+                        "0x00000000000000000000000000000000000000000000000564d702d38f5e0000"
+                    ],
+                    "data": "0x000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000400000000000000000000000000000000000000000000000000000000000000044a9059cbb00000000000000000000000048e96290dc78bcb3994ea4fa3093d539a57e856000000000000000000000000000000000000000000000000564d702d38f5e0000",
+                    "blockNumber": "0x52a0b3",
+                    "transactionHash": "0x6897d7991a8fca8d2c0654cfeaeeefed87f80308407f32f8da3d6aba9c2cede2",
+                    "transactionIndex": "0x0",
+                    "blockHash": "0x0621386f998fd3cfd761657ff81d72b1e465b314971febc088cf607037232938",
+                    "logIndex": "0x0",
+                    "removed": false,
+                    "blockTimestamp": "0x5acca2a6"
+                },
+                {
+                    "address": "0x86fa049857e0209aa7d9e616f7eb3b3b78ecfdb0",
+                    "topics": [
+                        "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef",
+                        "0x000000000000000000000000e93381fb4c4f14bda253907b18fad305d799241a",
+                        "0x00000000000000000000000048e96290dc78bcb3994ea4fa3093d539a57e8560"
+                    ],
+                    "data": "0x00000000000000000000000000000000000000000000000564d702d38f5e0000",
+                    "blockNumber": "0x52a0b3",
+                    "transactionHash": "0x6897d7991a8fca8d2c0654cfeaeeefed87f80308407f32f8da3d6aba9c2cede2",
+                    "transactionIndex": "0x0",
+                    "blockHash": "0x0621386f998fd3cfd761657ff81d72b1e465b314971febc088cf607037232938",
+                    "logIndex": "0x1",
+                    "removed": false,
+                    "blockTimestamp": "0x5acca2a6"
+                }
+            ]
+        }
+    }
+]

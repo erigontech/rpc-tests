@@ -1,0 +1,22 @@
+[
+    {
+        "test": {
+            "reference": "",
+            "description": "no parameters"
+        },
+        "request": {
+            "jsonrpc": "2.0",
+            "method": "debug_getRawTransactions",
+            "params": [],
+            "id": 1
+        },
+        "response": {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "error": {
+                "code": -32602,
+                "message": "missing value for required argument 0"
+            }
+        }
+    }
+]

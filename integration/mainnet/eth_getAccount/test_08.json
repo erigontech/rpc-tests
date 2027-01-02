@@ -1,0 +1,27 @@
+[
+    {
+        "test": {
+            "reference": "",
+            "description": "unknown block hash"
+        },
+        "request": {
+            "jsonrpc": "2.0",
+            "method": "eth_getAccount",
+            "params": [
+                "0xBB9bc244D798123fDe783fCc1C72d3Bb8C189413",
+                {
+                    "blockHash": "0x1111111111111111111111111111111111111111111111111111111111111111"
+                }
+            ],
+            "id": 1
+        },
+        "response": {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "error": {
+                "code": -32000,
+                "message": "block not found: 0x1111111111111111111111111111111111111111111111111111111111111111"
+            }
+        }
+    }
+]

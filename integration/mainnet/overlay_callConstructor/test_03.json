@@ -1,0 +1,24 @@
+[
+    {
+        "test": {
+            "reference": "",
+            "description": "contract created by a transaction, the constructor returns its address"
+        },
+        "request": {
+            "jsonrpc": "2.0",
+            "method": "overlay_callConstructor",
+            "params": [
+                "0xdAC17F958D2ee523a2206206994597C13D831ec7",
+                "0x3060005260206000f3"
+            ],
+            "id": 1
+        },
+        "response": {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "result": {
+                "code": "0x000000000000000000000000dac17f958d2ee523a2206206994597c13d831ec7"
+            }
+        }
+    }
+]

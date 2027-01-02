@@ -1,0 +1,22 @@
+[
+    {
+        "test": {
+            "reference": "",
+            "description": "genesis account on the earliest block"
+        },
+        "request": {
+            "jsonrpc": "2.0",
+            "method": "eth_exist",
+            "params": [
+                "0x000d836201318ec6899a67540690382780743280",
+                "earliest"
+            ],
+            "id": 1
+        },
+        "response": {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "result": true
+        }
+    }
+]

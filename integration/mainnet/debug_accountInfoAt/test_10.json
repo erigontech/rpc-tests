@@ -1,0 +1,26 @@
+[
+    {
+        "test": {
+            "reference": "",
+            "description": "transaction index after the last one"
+        },
+        "request": {
+            "jsonrpc": "2.0",
+            "method": "debug_accountInfoAt",
+            "params": [
+                "0x8aa029ee5bd70ba4b33ac85c422476148469901f8c0a481fcc0920a36d74155d",
+                1,
+                "0xa0a01fd3b06cf83d8952ed73e2a3707582ee09df"
+            ],
+            "id": 1
+        },
+        "response": {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "error": {
+                "code": -32602,
+                "message": "transaction index 1 out of range for block 15537872"
+            }
+        }
+    }
+]

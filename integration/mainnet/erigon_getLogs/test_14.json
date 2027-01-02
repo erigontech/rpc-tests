@@ -1,0 +1,34 @@
+[
+    {
+        "test": {
+            "reference": "",
+            "description": "more than four topics"
+        },
+        "request": {
+            "jsonrpc": "2.0",
+            "method": "erigon_getLogs",
+            "params": [
+                {
+                    "fromBlock": "0x5B8D80",
+                    "toBlock": "0x5B8D80",
+                    "topics": [
+                        null,
+                        null,
+                        null,
+                        null,
+                        "0xddf252ad1be2c89b69c2b068fc378daa952ba7f163c4a11628f55a4df523b3ef"
+                    ]
+                }
+            ],
+            "id": 1
+        },
+        "response": {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "error": {
+                "code": -32602,
+                "message": "query exceeds the maximum of 4 topics"
+            }
+        }
+    }
+]

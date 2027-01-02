@@ -1,0 +1,27 @@
+[
+    {
+        "test": {
+            "reference": "",
+            "description": "start block after the end block"
+        },
+        "request": {
+            "jsonrpc": "2.0",
+            "method": "erigon_getLogs",
+            "params": [
+                {
+                    "fromBlock": "0x5B8D82",
+                    "toBlock": "0x5B8D80"
+                }
+            ],
+            "id": 1
+        },
+        "response": {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "error": {
+                "code": -32602,
+                "message": "invalid block range: end (6000000) < begin (6000002)"
+            }
+        }
+    }
+]

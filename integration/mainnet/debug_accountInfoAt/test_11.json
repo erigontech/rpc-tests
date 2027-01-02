@@ -1,0 +1,26 @@
+[
+    {
+        "test": {
+            "reference": "",
+            "description": "unknown block hash"
+        },
+        "request": {
+            "jsonrpc": "2.0",
+            "method": "debug_accountInfoAt",
+            "params": [
+                "0x1111111111111111111111111111111111111111111111111111111111111111",
+                0,
+                "0xa0a01fd3b06cf83d8952ed73e2a3707582ee09df"
+            ],
+            "id": 1
+        },
+        "response": {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "error": {
+                "code": -32000,
+                "message": "block not found: 0x1111111111111111111111111111111111111111111111111111111111111111"
+            }
+        }
+    }
+]

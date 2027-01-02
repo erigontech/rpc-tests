@@ -1,0 +1,25 @@
+[
+    {
+        "test": {
+            "reference": "",
+            "description": "account that is not a contract"
+        },
+        "request": {
+            "jsonrpc": "2.0",
+            "method": "overlay_callConstructor",
+            "params": [
+                "0xEA674fdDe714fd979de3EdF0F56AA9716B898ec8",
+                "0x00"
+            ],
+            "id": 1
+        },
+        "response": {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "error": {
+                "code": -32000,
+                "message": "no contract at ea674fdde714fd979de3edf0f56aa9716b898ec8"
+            }
+        }
+    }
+]

@@ -1,0 +1,32 @@
+[
+    {
+        "test": {
+            "reference": "",
+            "description": "contract with storage, block given by hash"
+        },
+        "request": {
+            "jsonrpc": "2.0",
+            "method": "eth_getAccount",
+            "params": [
+                "0x9D39A5DE30e57443BfF2A8307A4256c8797A3497",
+                {
+                    "blockHash": "0x81b108d5c8cf6e78eca62e1e2e3f9a8e592442fa2f35fa7d5ed72a7cbd5258f0"
+                }
+            ],
+            "id": 1
+        },
+        "response": {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "result": {
+                "balance": "0x0",
+                "nonce": "0x2",
+                "codeHash": "0xadc4989c92fab525a1a22b3f60f5b61b77f9eb11b693e8afeba5736ea4b502e3",
+                "storageRoot": "0x8df0f11fe32f7f6fc242719f563f4ed2cdffd378bd334793e9d24575f940a114"
+            }
+        },
+        "metadata": {
+            "erigon.request-commitment-history": true
+        }
+    }
+]

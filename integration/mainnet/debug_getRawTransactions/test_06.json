@@ -1,0 +1,21 @@
+[
+    {
+        "test": {
+            "reference": "",
+            "description": "block without transactions"
+        },
+        "request": {
+            "jsonrpc": "2.0",
+            "method": "debug_getRawTransactions",
+            "params": [
+                "0xed152e"
+            ],
+            "id": 1
+        },
+        "response": {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "result": []
+        }
+    }
+]

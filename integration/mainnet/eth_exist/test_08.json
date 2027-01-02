@@ -1,0 +1,22 @@
+[
+    {
+        "test": {
+            "reference": "",
+            "description": "contract in the block where it self-destructs"
+        },
+        "request": {
+            "jsonrpc": "2.0",
+            "method": "eth_exist",
+            "params": [
+                "0x863DF6BFa4469f3ead0bE8f9F2AAE51c91A907b4",
+                "0x44b1d1"
+            ],
+            "id": 1
+        },
+        "response": {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "result": false
+        }
+    }
+]

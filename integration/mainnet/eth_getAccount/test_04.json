@@ -1,0 +1,30 @@
+[
+    {
+        "test": {
+            "reference": "",
+            "description": "account without code or storage, later block"
+        },
+        "request": {
+            "jsonrpc": "2.0",
+            "method": "eth_getAccount",
+            "params": [
+                "0x28C6c06298d514Db089934071355E5743bf21d60",
+                "0xE4E1CA"
+            ],
+            "id": 1
+        },
+        "response": {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "result": {
+                "balance": "0x37c81160f0c495451e16",
+                "nonce": "0x3f77d8",
+                "codeHash": "0xc5d2460186f7233c927e7db2dcc703c0e500b653ca82273b7bfad8045d85a470",
+                "storageRoot": "0x56e81f171bcc55a6ff8345e692c0f86e5b48e01b996cadc001622fb5e363b421"
+            }
+        },
+        "metadata": {
+            "erigon.request-commitment-history": true
+        }
+    }
+]

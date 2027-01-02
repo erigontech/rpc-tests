@@ -1,0 +1,24 @@
+[
+    {
+        "test": {
+            "reference": "",
+            "description": "legacy transactions"
+        },
+        "request": {
+            "jsonrpc": "2.0",
+            "method": "debug_getRawTransactions",
+            "params": [
+                "0x3b826b"
+            ],
+            "id": 1
+        },
+        "response": {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "result": [
+                "0xf8ac820145850ba43b74008306ddd094af30d2a7e90d7dc361c8c4585e9bb7d2f6f15bc780b844a9059cbb000000000000000000000000febe68c271e8ab5cf43b06658ad9cd0b111f4b730000000000000000000000000000000000000000000002ba51a352c67d2b00001ba016183840e95f850677bd9296abcfceb959d6008eb4144559e014eccc8f58120fa0785d787157f70c8d210c156ed77f5958de5f84c5c4761e400fe728bb44450e51",
+                "0xf8a96c850ba43b740082cc2d94a645264c5603e96c3b0b078cdab68733794b0a7180b844a9059cbb000000000000000000000000e456a6219e8d6936ee92c974136bce625d337bdb0000000000000000000000000000000000000000000000000000000005f5e10026a02b9c96ea7bdc9bd907980daa24aad9a35ffdbbea38545bb87aa25930a08528efa03ade4b75b0136aeec9780455e825c7b3841ec633dc27d8e83e5abb4b178c297a"
+            ]
+        }
+    }
+]

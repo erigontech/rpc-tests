@@ -1,0 +1,57 @@
+[
+    {
+        "test": {
+            "reference": "",
+            "description": "balance override of an unrelated account"
+        },
+        "request": {
+            "jsonrpc": "2.0",
+            "method": "overlay_getLogs",
+            "params": [
+                {
+                    "fromBlock": "0x5B8D85",
+                    "toBlock": "0x5B8D85",
+                    "address": "0x2a0c0dbecc7e4d658f48e01e3fa353f44050c208"
+                },
+                {
+                    "0x1111111111111111111111111111111111111111": {
+                        "balance": "0x1"
+                    }
+                }
+            ],
+            "id": 1
+        },
+        "response": {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "result": [
+                {
+                    "address": "0x2a0c0dbecc7e4d658f48e01e3fa353f44050c208",
+                    "topics": [
+                        "0xf341246adaac6f497bc2a656f546ab9e182111d630394f0c57c710a59a2cb567"
+                    ],
+                    "data": "0x0000000000000000000000008400d94a5cb0fa0d041a3788e395285d61c9ee5e0000000000000000000000000e959a7b09a10ea4dacfaeb40c40c1d89f32f498000000000000000000000000000000000000000000000000000001f2dad6d05a0000000000000000000000000000000000000000000000000000000000000000",
+                    "blockNumber": "0x5b8d85",
+                    "transactionHash": "0xf3566efddba4bd52aa5abaedaed03bc6f34f81764d96273a79c9a1208707f4ca",
+                    "transactionIndex": "0x42",
+                    "blockHash": "0x43fe51b771bede814e59f9e3b204ba470f193d66e907827a642c9f243a0c2115",
+                    "logIndex": "0x18",
+                    "removed": false
+                },
+                {
+                    "address": "0x2a0c0dbecc7e4d658f48e01e3fa353f44050c208",
+                    "topics": [
+                        "0xf341246adaac6f497bc2a656f546ab9e182111d630394f0c57c710a59a2cb567"
+                    ],
+                    "data": "0x00000000000000000000000000000000000000000000000000000000000000000000000000000000000000003679b3fff2033d60684c51bc54ee1e371c62a77b0000000000000000000000000000000000000000000000006f01174564eac0000000000000000000000000000000000000000000000000008c9670fbb2c6e0c0",
+                    "blockNumber": "0x5b8d85",
+                    "transactionHash": "0x9de41b87f793ea0c79661a2dab9d2edf634642a3a0965e09af7394c0fdec1ced",
+                    "transactionIndex": "0x43",
+                    "blockHash": "0x43fe51b771bede814e59f9e3b204ba470f193d66e907827a642c9f243a0c2115",
+                    "logIndex": "0x19",
+                    "removed": false
+                }
+            ]
+        }
+    }
+]

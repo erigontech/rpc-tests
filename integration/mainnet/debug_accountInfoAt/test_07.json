@@ -1,0 +1,27 @@
+[
+    {
+        "test": {
+            "reference": "",
+            "description": "block given by number, hexadecimal index"
+        },
+        "request": {
+            "jsonrpc": "2.0",
+            "method": "debug_accountInfoAt",
+            "params": [
+                "0x52a0b6",
+                "0x8",
+                "0xb50Ebd8FFD6CEeA7A3c5db6a6B531eBA035D37F7"
+            ],
+            "id": 1
+        },
+        "response": {
+            "jsonrpc": "2.0",
+            "id": 1,
+            "result": {
+                "balance": "0xffcb9e57d4000",
+                "nonce": "0x0",
+                "code": "0x"
+            }
+        }
+    }
+]
