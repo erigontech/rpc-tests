@@ -154,7 +154,12 @@ func ProcessResponse(
 	var same bool
 	if cfg.DiffKind == config.JsonDiffGo {
 		outcome.Metrics.ComparisonCount++
-		opts := &jsondiff.Options{SortArrays: true, IgnorePatterns: ignorePatterns}
+		opts := &jsondiff.Options{
+			SortArrays:     true,
+			IgnorePatterns: ignorePatterns,
+			// A fixture holds the cost of the node under test itself, so there it must not change.
+			IgnoreHaltedOpCost: referenceResponse != nil,
+		}
 		var expected, actual any
 		if respIsMap && expIsMap {
 			expected, actual = expectedMap, responseMap

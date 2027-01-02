@@ -338,3 +338,26 @@ func TestRunTest_LatestHeadUnreadable(t *testing.T) {
 		t.Errorf("expected a note about the unreadable head, got %v", outcome.Notes)
 	}
 }
+
+// The cost of an operation that halted is compared with the fixture, not between two nodes.
+func TestRunTest_HaltedOpCost(t *testing.T) {
+	vmTrace := func(cost int) any {
+		op := map[string]any{"pc": 0, "op": "PUSH0", "cost": cost, "ex": nil, "sub": nil}
+		return map[string]any{"vmTrace": map[string]any{"code": "0x5f", "ops": []any{op}}}
+	}
+	underTest := newFakeNode(t, map[string][]any{"m1": {vmTrace(2)}})
+	reference := newFakeNode(t, map[string][]any{"m1": {vmTrace(0)}})
+	commands := []map[string]any{command("m1", vmTrace(0))}
+
+	cfg, descriptor := writeVerifyFixture(t, underTest, reference, false, commands)
+	outcome := RunTest(context.Background(), descriptor, cfg, internalrpc.NewClient("http", "", 0))
+	if !outcome.Success || outcome.Error != nil {
+		t.Errorf("two nodes: got success %v, error %v", outcome.Success, outcome.Error)
+	}
+
+	cfg, descriptor = writeFixture(t, underTest.server, commands)
+	outcome = RunTest(context.Background(), descriptor, cfg, internalrpc.NewClient("http", "", 0))
+	if outcome.Success {
+		t.Error("node and fixture: a different cost must fail")
+	}
+}
