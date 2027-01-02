@@ -76,6 +76,8 @@ func RunTest(ctx context.Context, descriptor *testdata.TestDescriptor, cfg *conf
 				"inconclusive attempt %d/%d: head moved during test (%s -> %s), retrying",
 				attempt, cfg.LatestRetries, before, after))
 			continue
+		case outcome.NotComparable != "":
+			return outcome
 		case outcome.Success && outcome.Error == nil:
 			return outcome
 		case !classifyHeads || ctx.Err() != nil:
@@ -109,6 +111,7 @@ func runCommands(ctx context.Context, cfg *config.Config, commands []testdata.Js
 	outcome.ColoredDiff = ""
 	outcome.ErrorDetails = nil
 	outcome.Inconclusive = false
+	outcome.NotComparable = ""
 
 	for i := range commands {
 		outcome.Success = false

@@ -9,11 +9,13 @@ import (
 
 // Stats aggregates metrics and counts across all tests.
 type Stats struct {
-	SuccessTests   int
-	FailedTests    int
-	ExecutedTests  int
-	SkippedTests   int
-	ScheduledTests int
+	SuccessTests int
+	FailedTests  int
+	// NotComparableTests ran, but the reference node gave no answer to compare with.
+	NotComparableTests int
+	ExecutedTests      int
+	SkippedTests       int
+	ScheduledTests     int
 
 	TotalRoundTripTime     time.Duration
 	TotalMarshallingTime   time.Duration
@@ -39,6 +41,12 @@ func (s *Stats) AddFailure() {
 	s.ExecutedTests++
 }
 
+// AddNotComparable records a test the reference node gave no comparable answer to.
+func (s *Stats) AddNotComparable() {
+	s.NotComparableTests++
+	s.ExecutedTests++
+}
+
 // PrintSummary prints the v1-compatible summary output.
 func (s *Stats) PrintSummary(startTime time.Time, elapsed time.Duration, iterations, totalAPIs, totalTests int) {
 	fmt.Println("\n                                                                                                                  ")
@@ -57,4 +65,5 @@ func (s *Stats) PrintSummary(startTime time.Time, elapsed time.Duration, iterati
 	fmt.Printf("Number of executed tests:     %d\n", s.ExecutedTests)
 	fmt.Printf("Number of success tests:      %d\n", s.SuccessTests)
 	fmt.Printf("Number of failed tests:       %d\n", s.FailedTests)
+	fmt.Printf("Number of not comparable:     %d\n", s.NotComparableTests)
 }

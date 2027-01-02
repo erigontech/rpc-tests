@@ -79,6 +79,9 @@ type TestOutcome struct {
 	// Inconclusive reports that the two responses turned out not to be comparable, so the
 	// attempt says nothing about the node under test and can be retried.
 	Inconclusive bool
+	// NotComparable, when not empty, is the reason why the reference node gave no answer to
+	// compare with. The test neither passed nor failed, and a retry would not help.
+	NotComparable string
 }
 
 // TestMetrics tracks timing and comparison statistics for a single test.

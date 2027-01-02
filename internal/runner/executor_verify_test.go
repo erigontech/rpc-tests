@@ -22,12 +22,18 @@ import (
 
 // fakeNode is a JSON-RPC server whose answers are sequenced per method: results[method][i]
 // answers the i-th call to that method, the last entry answering every call after it.
+// An rpcError entry is sent as the error of the response.
 type fakeNode struct {
 	server  *httptest.Server
 	mu      sync.Mutex
 	results map[string][]any
 	calls   map[string]int
 	before  func(method string) // hook invoked before answering, to synchronize with other nodes
+}
+
+type rpcError struct {
+	Code    int    `json:"code"`
+	Message string `json:"message"`
 }
 
 func newFakeNode(t *testing.T, results map[string][]any) *fakeNode {
@@ -59,7 +65,11 @@ func newFakeNode(t *testing.T, results map[string][]any) *fakeNode {
 			result = seq[min(idx, len(seq)-1)]
 		}
 		w.Header().Set("Content-Type", "application/json")
-		_ = json.NewEncoder(w).Encode(map[string]any{"jsonrpc": "2.0", "id": req.ID, "result": result})
+		response := map[string]any{"jsonrpc": "2.0", "id": req.ID, "result": result}
+		if rpcErr, ok := result.(rpcError); ok {
+			response = map[string]any{"jsonrpc": "2.0", "id": req.ID, "error": rpcErr}
+		}
+		_ = json.NewEncoder(w).Encode(response)
 	}))
 	t.Cleanup(node.server.Close)
 	return node
@@ -336,5 +346,49 @@ func TestRunTest_LatestHeadUnreadable(t *testing.T) {
 	}
 	if len(outcome.Notes) != 1 || !strings.Contains(outcome.Notes[0], "head unreadable") {
 		t.Errorf("expected a note about the unreadable head, got %v", outcome.Notes)
+	}
+}
+
+// The reference node gives up on a trace over its output limit: there is nothing to compare
+// with, so the test is neither passed nor failed. Any other error still is a mismatch.
+func TestRunTest_ReferenceOutputLimit(t *testing.T) {
+	limit := rpcError{Code: -32000, Message: "trace output limit exceeded"}
+	tests := []struct {
+		name              string
+		underTest         any
+		reference         any
+		wantNotComparable bool
+	}{
+		{"result vs limit", "r1", limit, true},
+		{"result vs limit of a call in a batch", "r1", rpcError{Code: -32000, Message: "call 3: trace output limit exceeded"}, true},
+		{"result vs other error", "r1", rpcError{Code: -32000, Message: "execution timeout"}, false},
+		{"other error vs limit", rpcError{Code: -32603, Message: "internal error"}, limit, false},
+		{"limit vs result", limit, "r1", false},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			stable := []any{blockHead("0x64", "0xaa")}
+			underTest := newFakeNode(t, map[string][]any{"m1": {tt.underTest}, "eth_getBlockByNumber": stable})
+			reference := newFakeNode(t, map[string][]any{"m1": {tt.reference}, "eth_getBlockByNumber": stable})
+
+			cfg, descriptor := writeVerifyFixture(t, underTest, reference, true, []map[string]any{command("m1", "r1")})
+			outcome := RunTest(context.Background(), descriptor, cfg, internalrpc.NewClient("http", "", 0))
+
+			if outcome.Success {
+				t.Fatal("responses that differ must not pass")
+			}
+			if got := outcome.NotComparable != ""; got != tt.wantNotComparable {
+				t.Fatalf("not comparable: got %v (%q), want %v", got, outcome.NotComparable, tt.wantNotComparable)
+			}
+			if got := outcome.Error == nil; got != tt.wantNotComparable {
+				t.Errorf("outcome error: %v", outcome.Error)
+			}
+			if files := resultFiles(t, cfg); tt.wantNotComparable && len(files) != 0 {
+				t.Errorf("no response file expected, got %v", files)
+			}
+			if got := underTest.callCount("m1"); got != 1 {
+				t.Errorf("attempts: got %d, want 1", got)
+			}
+		})
 	}
 }
